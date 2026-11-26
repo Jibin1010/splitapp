@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="accessibility_service_description">Automate WhatsApp message sending by clicking the Send button when triggered from the Automate app (educational/testing use).</string>
+</resources>

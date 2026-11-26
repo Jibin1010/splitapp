@@ -1,0 +1,11 @@
+name = "wa-automate-api"
+main = "src/index.js"
+compatibility_date = "2025-11-01"
+
+[[durable_objects.bindings]]
+name = "WA_QUEUE"
+class_name = "WhatsAppQueueDO"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["WhatsAppQueueDO"]
