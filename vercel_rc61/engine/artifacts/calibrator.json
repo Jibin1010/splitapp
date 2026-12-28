@@ -1,0 +1,701 @@
+{
+  "calibrator_id": "cal-logreg-v3.0",
+  "feature_names": [
+    "ocr_score_mean",
+    "has_anchor_label",
+    "anchor_same_row",
+    "in_expected_section",
+    "margin_vs_second_distinct",
+    "num_independent_sources",
+    "correction_cost",
+    "locale_ambiguous",
+    "accounting_exact",
+    "accounting_mismatch",
+    "layout_is_unknown",
+    "has_currency_evidence",
+    "candidate_count_norm"
+  ],
+  "compatibility_fingerprint": "95c3748e8e6d72fb27c2d37fec440572a3476be09652abd53de521e7e848ecfd",
+  "models": {
+    "date": {
+      "coef": [
+        0.99887811,
+        -0.37799319,
+        -0.37799319,
+        0.04681015,
+        0.57539208,
+        0.54274205,
+        0.01723782,
+        0.9052483,
+        -0.1603184,
+        0.19306302,
+        -0.04761206,
+        0.49488116,
+        0.05745433
+      ],
+      "intercept": -1.13605774,
+      "n": 213,
+      "pos": 178,
+      "neg": 35,
+      "status": "fitted"
+    },
+    "grand_total": {
+      "coef": [
+        0.2735564,
+        0.7344236,
+        0.45458766,
+        0.75200725,
+        0.45855132,
+        -0.10319624,
+        -0.1585768,
+        0.09720009,
+        0.71905361,
+        -0.1788718,
+        -0.01049398,
+        0.01373481,
+        0.04308787
+      ],
+      "intercept": -0.79284047,
+      "n": 147,
+      "pos": 116,
+      "neg": 31,
+      "status": "fitted"
+    },
+    "subtotal": {
+      "coef": [
+        0.72792187,
+        0.61580368,
+        1.15046314,
+        0.91967564,
+        0.75092303,
+        0.04122517,
+        0.0,
+        0.0,
+        0.06964013,
+        -0.22716246,
+        -0.33312699,
+        0.21757022,
+        0.1724907
+      ],
+      "intercept": -3.22593712,
+      "n": 151,
+      "pos": 97,
+      "neg": 54,
+      "status": "fitted"
+    },
+    "tax": {
+      "coef": [
+        0.83293513,
+        0.64175773,
+        0.2566611,
+        0.54370836,
+        1.34554711,
+        -0.00088259,
+        0.0,
+        0.0,
+        0.80052549,
+        0.29167699,
+        -0.46835674,
+        0.39657498,
+        0.10984044
+      ],
+      "intercept": -4.43399491,
+      "n": 131,
+      "pos": 92,
+      "neg": 39,
+      "status": "fitted"
+    },
+    "vendor": {
+      "coef": [
+        0.97260009,
+        0.0,
+        0.0,
+        -0.08237128,
+        0.44810865,
+        0.32864008,
+        0.0,
+        0.0,
+        0.24685625,
+        0.14370693,
+        -0.73230341,
+        -0.59703397,
+        -0.42887714
+      ],
+      "intercept": 0.06075918,
+      "n": 187,
+      "pos": 138,
+      "neg": 49,
+      "status": "fitted"
+    },
+    "pooled_money": {
+      "coef": [
+        0.552508,
+        0.43290117,
+        0.46310531,
+        0.84922871,
+        0.8432026,
+        0.12156693,
+        -0.07235838,
+        0.2264588,
+        0.88177159,
+        0.27164845,
+        -0.43502431,
+        0.42909719,
+        0.1813832
+      ],
+      "intercept": -3.01940583,
+      "n": 429,
+      "pos": 305,
+      "neg": 124,
+      "status": "fitted"
+    }
+  },
+  "diagnostics": {
+    "date": {
+      "status": "fitted",
+      "n": 213,
+      "pos": 178,
+      "neg": 35,
+      "in_sample_note": "eval_on_policy_val_separately",
+      "brier": 0.11687,
+      "ece": 0.03928,
+      "bins": [
+        {
+          "bin": [
+            0.4,
+            0.5
+          ],
+          "support": 5,
+          "mean_prob": 0.4546,
+          "observed_acc": 0.6,
+          "gap": 0.1454
+        },
+        {
+          "bin": [
+            0.5,
+            0.6
+          ],
+          "support": 11,
+          "mean_prob": 0.5593,
+          "observed_acc": 0.5455,
+          "gap": 0.0138
+        },
+        {
+          "bin": [
+            0.6,
+            0.7
+          ],
+          "support": 10,
+          "mean_prob": 0.65,
+          "observed_acc": 0.4,
+          "gap": 0.25
+        },
+        {
+          "bin": [
+            0.7,
+            0.8
+          ],
+          "support": 18,
+          "mean_prob": 0.7517,
+          "observed_acc": 0.6667,
+          "gap": 0.085
+        },
+        {
+          "bin": [
+            0.8,
+            0.9
+          ],
+          "support": 109,
+          "mean_prob": 0.8585,
+          "observed_acc": 0.8716,
+          "gap": 0.0131
+        },
+        {
+          "bin": [
+            0.9,
+            1.0
+          ],
+          "support": 60,
+          "mean_prob": 0.9328,
+          "observed_acc": 0.9667,
+          "gap": 0.0339
+        }
+      ]
+    },
+    "grand_total": {
+      "status": "fitted",
+      "n": 147,
+      "pos": 116,
+      "neg": 31,
+      "in_sample_note": "eval_on_policy_val_separately",
+      "brier": 0.1093,
+      "ece": 0.03714,
+      "bins": [
+        {
+          "bin": [
+            0.3,
+            0.4
+          ],
+          "support": 21,
+          "mean_prob": 0.3564,
+          "observed_acc": 0.3333,
+          "gap": 0.0231
+        },
+        {
+          "bin": [
+            0.4,
+            0.5
+          ],
+          "support": 2,
+          "mean_prob": 0.4408,
+          "observed_acc": 0.0,
+          "gap": 0.4408
+        },
+        {
+          "bin": [
+            0.5,
+            0.6
+          ],
+          "support": 17,
+          "mean_prob": 0.5724,
+          "observed_acc": 0.5882,
+          "gap": 0.0159
+        },
+        {
+          "bin": [
+            0.6,
+            0.7
+          ],
+          "support": 1,
+          "mean_prob": 0.6338,
+          "observed_acc": 1.0,
+          "gap": 0.3662
+        },
+        {
+          "bin": [
+            0.7,
+            0.8
+          ],
+          "support": 7,
+          "mean_prob": 0.7656,
+          "observed_acc": 0.5714,
+          "gap": 0.1942
+        },
+        {
+          "bin": [
+            0.8,
+            0.9
+          ],
+          "support": 37,
+          "mean_prob": 0.8744,
+          "observed_acc": 0.9189,
+          "gap": 0.0445
+        },
+        {
+          "bin": [
+            0.9,
+            1.0
+          ],
+          "support": 62,
+          "mean_prob": 0.9605,
+          "observed_acc": 0.9677,
+          "gap": 0.0073
+        }
+      ]
+    },
+    "subtotal": {
+      "status": "fitted",
+      "n": 151,
+      "pos": 97,
+      "neg": 54,
+      "in_sample_note": "eval_on_policy_val_separately",
+      "brier": 0.08461,
+      "ece": 0.04902,
+      "bins": [
+        {
+          "bin": [
+            0.0,
+            0.1
+          ],
+          "support": 36,
+          "mean_prob": 0.0733,
+          "observed_acc": 0.0278,
+          "gap": 0.0456
+        },
+        {
+          "bin": [
+            0.1,
+            0.2
+          ],
+          "support": 5,
+          "mean_prob": 0.116,
+          "observed_acc": 0.2,
+          "gap": 0.084
+        },
+        {
+          "bin": [
+            0.2,
+            0.3
+          ],
+          "support": 1,
+          "mean_prob": 0.2913,
+          "observed_acc": 1.0,
+          "gap": 0.7087
+        },
+        {
+          "bin": [
+            0.3,
+            0.4
+          ],
+          "support": 1,
+          "mean_prob": 0.3423,
+          "observed_acc": 0.0,
+          "gap": 0.3423
+        },
+        {
+          "bin": [
+            0.5,
+            0.6
+          ],
+          "support": 3,
+          "mean_prob": 0.5574,
+          "observed_acc": 0.3333,
+          "gap": 0.2241
+        },
+        {
+          "bin": [
+            0.6,
+            0.7
+          ],
+          "support": 9,
+          "mean_prob": 0.6294,
+          "observed_acc": 0.5556,
+          "gap": 0.0738
+        },
+        {
+          "bin": [
+            0.7,
+            0.8
+          ],
+          "support": 1,
+          "mean_prob": 0.7134,
+          "observed_acc": 1.0,
+          "gap": 0.2866
+        },
+        {
+          "bin": [
+            0.8,
+            0.9
+          ],
+          "support": 53,
+          "mean_prob": 0.8751,
+          "observed_acc": 0.8679,
+          "gap": 0.0072
+        },
+        {
+          "bin": [
+            0.9,
+            1.0
+          ],
+          "support": 42,
+          "mean_prob": 0.9218,
+          "observed_acc": 0.9762,
+          "gap": 0.0544
+        }
+      ]
+    },
+    "tax": {
+      "status": "fitted",
+      "n": 131,
+      "pos": 92,
+      "neg": 39,
+      "in_sample_note": "eval_on_policy_val_separately",
+      "brier": 0.0929,
+      "ece": 0.05076,
+      "bins": [
+        {
+          "bin": [
+            0.0,
+            0.1
+          ],
+          "support": 18,
+          "mean_prob": 0.0644,
+          "observed_acc": 0.0,
+          "gap": 0.0644
+        },
+        {
+          "bin": [
+            0.1,
+            0.2
+          ],
+          "support": 1,
+          "mean_prob": 0.1322,
+          "observed_acc": 0.0,
+          "gap": 0.1322
+        },
+        {
+          "bin": [
+            0.2,
+            0.3
+          ],
+          "support": 7,
+          "mean_prob": 0.2743,
+          "observed_acc": 0.2857,
+          "gap": 0.0114
+        },
+        {
+          "bin": [
+            0.3,
+            0.4
+          ],
+          "support": 1,
+          "mean_prob": 0.3474,
+          "observed_acc": 0.0,
+          "gap": 0.3474
+        },
+        {
+          "bin": [
+            0.4,
+            0.5
+          ],
+          "support": 2,
+          "mean_prob": 0.4511,
+          "observed_acc": 0.5,
+          "gap": 0.0489
+        },
+        {
+          "bin": [
+            0.5,
+            0.6
+          ],
+          "support": 1,
+          "mean_prob": 0.5765,
+          "observed_acc": 1.0,
+          "gap": 0.4235
+        },
+        {
+          "bin": [
+            0.6,
+            0.7
+          ],
+          "support": 6,
+          "mean_prob": 0.6589,
+          "observed_acc": 0.5,
+          "gap": 0.1589
+        },
+        {
+          "bin": [
+            0.7,
+            0.8
+          ],
+          "support": 13,
+          "mean_prob": 0.742,
+          "observed_acc": 0.6923,
+          "gap": 0.0497
+        },
+        {
+          "bin": [
+            0.8,
+            0.9
+          ],
+          "support": 36,
+          "mean_prob": 0.8358,
+          "observed_acc": 0.8333,
+          "gap": 0.0025
+        },
+        {
+          "bin": [
+            0.9,
+            1.0
+          ],
+          "support": 46,
+          "mean_prob": 0.9408,
+          "observed_acc": 1.0,
+          "gap": 0.0592
+        }
+      ]
+    },
+    "vendor": {
+      "status": "fitted",
+      "n": 187,
+      "pos": 138,
+      "neg": 49,
+      "in_sample_note": "eval_on_policy_val_separately",
+      "brier": 0.17267,
+      "ece": 0.05768,
+      "bins": [
+        {
+          "bin": [
+            0.4,
+            0.5
+          ],
+          "support": 4,
+          "mean_prob": 0.4649,
+          "observed_acc": 0.0,
+          "gap": 0.4649
+        },
+        {
+          "bin": [
+            0.5,
+            0.6
+          ],
+          "support": 12,
+          "mean_prob": 0.552,
+          "observed_acc": 0.3333,
+          "gap": 0.2187
+        },
+        {
+          "bin": [
+            0.6,
+            0.7
+          ],
+          "support": 39,
+          "mean_prob": 0.6608,
+          "observed_acc": 0.6923,
+          "gap": 0.0315
+        },
+        {
+          "bin": [
+            0.7,
+            0.8
+          ],
+          "support": 78,
+          "mean_prob": 0.7538,
+          "observed_acc": 0.7821,
+          "gap": 0.0282
+        },
+        {
+          "bin": [
+            0.8,
+            0.9
+          ],
+          "support": 53,
+          "mean_prob": 0.8309,
+          "observed_acc": 0.8679,
+          "gap": 0.037
+        },
+        {
+          "bin": [
+            0.9,
+            1.0
+          ],
+          "support": 1,
+          "mean_prob": 0.9088,
+          "observed_acc": 0.0,
+          "gap": 0.9088
+        }
+      ]
+    },
+    "pooled_money": {
+      "status": "fitted",
+      "n": 429,
+      "pos": 305,
+      "neg": 124,
+      "in_sample_note": "eval_on_policy_val_separately",
+      "brier": 0.1112,
+      "ece": 0.03174,
+      "bins": [
+        {
+          "bin": [
+            0.0,
+            0.1
+          ],
+          "support": 1,
+          "mean_prob": 0.0998,
+          "observed_acc": 0.0,
+          "gap": 0.0998
+        },
+        {
+          "bin": [
+            0.1,
+            0.2
+          ],
+          "support": 48,
+          "mean_prob": 0.1478,
+          "observed_acc": 0.125,
+          "gap": 0.0228
+        },
+        {
+          "bin": [
+            0.2,
+            0.3
+          ],
+          "support": 38,
+          "mean_prob": 0.2235,
+          "observed_acc": 0.2105,
+          "gap": 0.013
+        },
+        {
+          "bin": [
+            0.3,
+            0.4
+          ],
+          "support": 13,
+          "mean_prob": 0.3268,
+          "observed_acc": 0.3846,
+          "gap": 0.0578
+        },
+        {
+          "bin": [
+            0.4,
+            0.5
+          ],
+          "support": 6,
+          "mean_prob": 0.4451,
+          "observed_acc": 0.6667,
+          "gap": 0.2215
+        },
+        {
+          "bin": [
+            0.5,
+            0.6
+          ],
+          "support": 11,
+          "mean_prob": 0.5503,
+          "observed_acc": 0.5455,
+          "gap": 0.0048
+        },
+        {
+          "bin": [
+            0.6,
+            0.7
+          ],
+          "support": 14,
+          "mean_prob": 0.6467,
+          "observed_acc": 0.5,
+          "gap": 0.1467
+        },
+        {
+          "bin": [
+            0.7,
+            0.8
+          ],
+          "support": 31,
+          "mean_prob": 0.7544,
+          "observed_acc": 0.8065,
+          "gap": 0.0521
+        },
+        {
+          "bin": [
+            0.8,
+            0.9
+          ],
+          "support": 84,
+          "mean_prob": 0.8575,
+          "observed_acc": 0.8214,
+          "gap": 0.0361
+        },
+        {
+          "bin": [
+            0.9,
+            1.0
+          ],
+          "support": 183,
+          "mean_prob": 0.9394,
+          "observed_acc": 0.9563,
+          "gap": 0.0169
+        }
+      ]
+    }
+  }
+}

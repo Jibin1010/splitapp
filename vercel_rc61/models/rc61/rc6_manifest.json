@@ -1,0 +1,58 @@
+{
+  "version": "6.1.0-rc61",
+  "zero_synthetic_training": true,
+  "training_corpus_real_docs": 4477,
+  "base_rc3_ocr_mb": 40.29,
+  "rc61_heads_mb": 36.03,
+  "total_offline_bundle_mb": 76.32,
+  "ensemble": [
+    {
+      "file": "s3_deep_multitask_fp32.onnx",
+      "feat_ver": "v2",
+      "weight": 0.35
+    },
+    {
+      "file": "s5_expanded_4112_fp32.onnx",
+      "feat_ver": "v2",
+      "weight": 0.3
+    },
+    {
+      "file": "s7_conv_trans_fp32.onnx",
+      "feat_ver": "v2",
+      "weight": 0.25
+    },
+    {
+      "file": "s2_feat92d_fp32.onnx",
+      "feat_ver": "v2",
+      "weight": 0.1
+    }
+  ],
+  "scalar_ranker": "s6_scalar_ranker_fp32.onnx",
+  "row_linker": "s6_row_linker_fp32.onnx",
+  "checksums": {
+    "s3_deep_multitask_fp32.onnx": {
+      "mb": 11.32,
+      "sha256": "81a1a4903e995515a3b4d413f58c242b426beb0da5e3321ba8eb67ee6bf26a1d"
+    },
+    "s5_expanded_4112_fp32.onnx": {
+      "mb": 11.32,
+      "sha256": "d07a641c7436519d96e5652fef8e40dedce526ea3dd15ca6130bd4edfbd37e44"
+    },
+    "s7_conv_trans_fp32.onnx": {
+      "mb": 9.18,
+      "sha256": "0865f8d0b4c625290ad73b09d8e4bd9243887559ceba8bb932dd216ece1daed4"
+    },
+    "s2_feat92d_fp32.onnx": {
+      "mb": 4.16,
+      "sha256": "e026411bea892b55c2d2441f042410440aa16b2cb1ba7b95a81ad7ac93d85406"
+    },
+    "s6_scalar_ranker_fp32.onnx": {
+      "mb": 0.037,
+      "sha256": "05a2e0d129c57233f77c93caf0415ec9f3fe57783eb2b7925c99e107c3451d00"
+    },
+    "s6_row_linker_fp32.onnx": {
+      "mb": 0.015,
+      "sha256": "684c6ae2f0a8fb7ad79921102cb28a36009e1fe6be721871acbfbbb5dc5df2a3"
+    }
+  }
+}

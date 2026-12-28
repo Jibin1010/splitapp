@@ -1,0 +1,426 @@
+{
+  "policy_id": "pol-v3.0",
+  "default_thresholds": {
+    "grand_total": 0.5,
+    "subtotal": 0.5,
+    "tax": 0.5,
+    "vendor": 0.95,
+    "date": 0.6,
+    "currency": 0.75
+  },
+  "mandatory_review_conditions": [
+    "accounting_mismatch_on_printed_total",
+    "ambiguous_locale_or_decimal",
+    "ambiguous_date_dm_conflict",
+    "close_competing_grand_total",
+    "mixed_currency_without_fx",
+    "unknown_layout_with_missing_total",
+    "calibration_unavailable",
+    "missing_required_critical_field"
+  ],
+  "required_critical_fields": [
+    "grand_total"
+  ],
+  "tuning_report": {
+    "date": {
+      "status": "tuned",
+      "selected_threshold": 0.6,
+      "target_max_risk": 0.12,
+      "achieved_coverage": 0.2293,
+      "achieved_selective_risk": 0.0638,
+      "n": 205,
+      "curve": [
+        {
+          "thr": 0.5,
+          "coverage": 0.2683,
+          "selective_risk": 0.1636,
+          "accepted": 55,
+          "total": 205
+        },
+        {
+          "thr": 0.55,
+          "coverage": 0.2683,
+          "selective_risk": 0.1636,
+          "accepted": 55,
+          "total": 205
+        },
+        {
+          "thr": 0.6,
+          "coverage": 0.2293,
+          "selective_risk": 0.0638,
+          "accepted": 47,
+          "total": 205
+        },
+        {
+          "thr": 0.65,
+          "coverage": 0.2293,
+          "selective_risk": 0.0638,
+          "accepted": 47,
+          "total": 205
+        },
+        {
+          "thr": 0.7,
+          "coverage": 0.2293,
+          "selective_risk": 0.0638,
+          "accepted": 47,
+          "total": 205
+        },
+        {
+          "thr": 0.75,
+          "coverage": 0.2098,
+          "selective_risk": 0.0465,
+          "accepted": 43,
+          "total": 205
+        },
+        {
+          "thr": 0.8,
+          "coverage": 0.1805,
+          "selective_risk": 0.0541,
+          "accepted": 37,
+          "total": 205
+        },
+        {
+          "thr": 0.85,
+          "coverage": 0.0732,
+          "selective_risk": 0.0667,
+          "accepted": 15,
+          "total": 205
+        },
+        {
+          "thr": 0.9,
+          "coverage": 0.0,
+          "selective_risk": 0.0,
+          "accepted": 0,
+          "total": 205
+        },
+        {
+          "thr": 0.95,
+          "coverage": 0.0,
+          "selective_risk": 0.0,
+          "accepted": 0,
+          "total": 205
+        }
+      ]
+    },
+    "grand_total": {
+      "status": "tuned",
+      "selected_threshold": 0.5,
+      "target_max_risk": 0.05,
+      "achieved_coverage": 0.3133,
+      "achieved_selective_risk": 0.0213,
+      "n": 150,
+      "curve": [
+        {
+          "thr": 0.5,
+          "coverage": 0.3133,
+          "selective_risk": 0.0213,
+          "accepted": 47,
+          "total": 150
+        },
+        {
+          "thr": 0.55,
+          "coverage": 0.3133,
+          "selective_risk": 0.0213,
+          "accepted": 47,
+          "total": 150
+        },
+        {
+          "thr": 0.6,
+          "coverage": 0.3133,
+          "selective_risk": 0.0213,
+          "accepted": 47,
+          "total": 150
+        },
+        {
+          "thr": 0.65,
+          "coverage": 0.3133,
+          "selective_risk": 0.0213,
+          "accepted": 47,
+          "total": 150
+        },
+        {
+          "thr": 0.7,
+          "coverage": 0.3133,
+          "selective_risk": 0.0213,
+          "accepted": 47,
+          "total": 150
+        },
+        {
+          "thr": 0.75,
+          "coverage": 0.3133,
+          "selective_risk": 0.0213,
+          "accepted": 47,
+          "total": 150
+        },
+        {
+          "thr": 0.8,
+          "coverage": 0.3133,
+          "selective_risk": 0.0213,
+          "accepted": 47,
+          "total": 150
+        },
+        {
+          "thr": 0.85,
+          "coverage": 0.3133,
+          "selective_risk": 0.0213,
+          "accepted": 47,
+          "total": 150
+        },
+        {
+          "thr": 0.9,
+          "coverage": 0.3133,
+          "selective_risk": 0.0213,
+          "accepted": 47,
+          "total": 150
+        },
+        {
+          "thr": 0.95,
+          "coverage": 0.3067,
+          "selective_risk": 0.0217,
+          "accepted": 46,
+          "total": 150
+        }
+      ]
+    },
+    "subtotal": {
+      "status": "tuned",
+      "selected_threshold": 0.5,
+      "target_max_risk": 0.1,
+      "achieved_coverage": 0.2917,
+      "achieved_selective_risk": 0.0476,
+      "n": 144,
+      "curve": [
+        {
+          "thr": 0.5,
+          "coverage": 0.2917,
+          "selective_risk": 0.0476,
+          "accepted": 42,
+          "total": 144
+        },
+        {
+          "thr": 0.55,
+          "coverage": 0.2917,
+          "selective_risk": 0.0476,
+          "accepted": 42,
+          "total": 144
+        },
+        {
+          "thr": 0.6,
+          "coverage": 0.2917,
+          "selective_risk": 0.0476,
+          "accepted": 42,
+          "total": 144
+        },
+        {
+          "thr": 0.65,
+          "coverage": 0.2917,
+          "selective_risk": 0.0476,
+          "accepted": 42,
+          "total": 144
+        },
+        {
+          "thr": 0.7,
+          "coverage": 0.2917,
+          "selective_risk": 0.0476,
+          "accepted": 42,
+          "total": 144
+        },
+        {
+          "thr": 0.75,
+          "coverage": 0.2917,
+          "selective_risk": 0.0476,
+          "accepted": 42,
+          "total": 144
+        },
+        {
+          "thr": 0.8,
+          "coverage": 0.2917,
+          "selective_risk": 0.0476,
+          "accepted": 42,
+          "total": 144
+        },
+        {
+          "thr": 0.85,
+          "coverage": 0.2917,
+          "selective_risk": 0.0476,
+          "accepted": 42,
+          "total": 144
+        },
+        {
+          "thr": 0.9,
+          "coverage": 0.1944,
+          "selective_risk": 0.0714,
+          "accepted": 28,
+          "total": 144
+        },
+        {
+          "thr": 0.95,
+          "coverage": 0.0,
+          "selective_risk": 0.0,
+          "accepted": 0,
+          "total": 144
+        }
+      ]
+    },
+    "tax": {
+      "status": "tuned",
+      "selected_threshold": 0.5,
+      "target_max_risk": 0.1,
+      "achieved_coverage": 0.3511,
+      "achieved_selective_risk": 0.0217,
+      "n": 131,
+      "curve": [
+        {
+          "thr": 0.5,
+          "coverage": 0.3511,
+          "selective_risk": 0.0217,
+          "accepted": 46,
+          "total": 131
+        },
+        {
+          "thr": 0.55,
+          "coverage": 0.3511,
+          "selective_risk": 0.0217,
+          "accepted": 46,
+          "total": 131
+        },
+        {
+          "thr": 0.6,
+          "coverage": 0.3511,
+          "selective_risk": 0.0217,
+          "accepted": 46,
+          "total": 131
+        },
+        {
+          "thr": 0.65,
+          "coverage": 0.3435,
+          "selective_risk": 0.0222,
+          "accepted": 45,
+          "total": 131
+        },
+        {
+          "thr": 0.7,
+          "coverage": 0.3435,
+          "selective_risk": 0.0222,
+          "accepted": 45,
+          "total": 131
+        },
+        {
+          "thr": 0.75,
+          "coverage": 0.3435,
+          "selective_risk": 0.0222,
+          "accepted": 45,
+          "total": 131
+        },
+        {
+          "thr": 0.8,
+          "coverage": 0.3435,
+          "selective_risk": 0.0222,
+          "accepted": 45,
+          "total": 131
+        },
+        {
+          "thr": 0.85,
+          "coverage": 0.2901,
+          "selective_risk": 0.0263,
+          "accepted": 38,
+          "total": 131
+        },
+        {
+          "thr": 0.9,
+          "coverage": 0.2748,
+          "selective_risk": 0.0278,
+          "accepted": 36,
+          "total": 131
+        },
+        {
+          "thr": 0.95,
+          "coverage": 0.1527,
+          "selective_risk": 0.0,
+          "accepted": 20,
+          "total": 131
+        }
+      ]
+    },
+    "vendor": {
+      "status": "tuned",
+      "selected_threshold": 0.95,
+      "target_max_risk": 0.15,
+      "achieved_coverage": 0.0,
+      "achieved_selective_risk": 0.0,
+      "n": 178,
+      "curve": [
+        {
+          "thr": 0.5,
+          "coverage": 0.2753,
+          "selective_risk": 0.2041,
+          "accepted": 49,
+          "total": 178
+        },
+        {
+          "thr": 0.55,
+          "coverage": 0.2753,
+          "selective_risk": 0.2041,
+          "accepted": 49,
+          "total": 178
+        },
+        {
+          "thr": 0.6,
+          "coverage": 0.2753,
+          "selective_risk": 0.2041,
+          "accepted": 49,
+          "total": 178
+        },
+        {
+          "thr": 0.65,
+          "coverage": 0.2528,
+          "selective_risk": 0.1778,
+          "accepted": 45,
+          "total": 178
+        },
+        {
+          "thr": 0.7,
+          "coverage": 0.2416,
+          "selective_risk": 0.186,
+          "accepted": 43,
+          "total": 178
+        },
+        {
+          "thr": 0.75,
+          "coverage": 0.1798,
+          "selective_risk": 0.25,
+          "accepted": 32,
+          "total": 178
+        },
+        {
+          "thr": 0.8,
+          "coverage": 0.1236,
+          "selective_risk": 0.2727,
+          "accepted": 22,
+          "total": 178
+        },
+        {
+          "thr": 0.85,
+          "coverage": 0.0281,
+          "selective_risk": 0.2,
+          "accepted": 5,
+          "total": 178
+        },
+        {
+          "thr": 0.9,
+          "coverage": 0.0,
+          "selective_risk": 0.0,
+          "accepted": 0,
+          "total": 178
+        },
+        {
+          "thr": 0.95,
+          "coverage": 0.0,
+          "selective_risk": 0.0,
+          "accepted": 0,
+          "total": 178
+        }
+      ]
+    }
+  }
+}

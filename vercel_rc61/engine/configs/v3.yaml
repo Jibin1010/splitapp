@@ -1,0 +1,30 @@
+version: "3.0.0"
+baseline_version: "2.1.0-release"
+device: "cpu"
+network_allowed: false
+threads: 2
+seed: 42
+locale: "en_US"
+timezone: "UTC"
+
+limits:
+  max_upload_bytes: 5242880
+  max_pixels: 16000000
+  max_pages: 1
+  max_ocr_passes: 2
+  max_candidates_per_field: 12
+  max_hypotheses: 64
+  request_timeout_s: 30.0
+  total_model_cap_mb: 100.0
+
+features:
+  enable_rir: true
+  enable_layout_router: true
+  enable_multi_hypothesis: true
+  enable_intl_item_parser: true
+  enable_dp_item_decoder: true
+  enable_vendor_header_priority: true
+  enable_spatial_resolver: true
+  enable_accounting_verifier: true
+  enable_calibration: true
+  enable_legacy_v21_adapter_only: false

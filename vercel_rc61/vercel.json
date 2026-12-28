@@ -1,0 +1,12 @@
+{
+  "regions": ["hnd1"],
+  "functions": {
+    "api/index.py": {
+      "maxDuration": 60,
+      "memory": 2048
+    }
+  },
+  "routes": [
+    { "src": "/(.*)", "dest": "api/index.py" }
+  ]
+}
