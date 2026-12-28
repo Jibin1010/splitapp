@@ -220,10 +220,13 @@ OUTPUT TWO BLOCKS ONLY:
   if (geminiKey) {
     let mimeType = 'image/jpeg'
     let rawB64 = image.trim()
-    const mData = rawB64.match(/^data:([^;]+);base64,(.+)$/s)
-    if (mData) {
-      mimeType = mData[1]
-      rawB64 = mData[2]
+    if (rawB64.startsWith('data:')) {
+      const marker = ';base64,'
+      const markerIdx = rawB64.indexOf(marker)
+      if (markerIdx > 5) {
+        mimeType = rawB64.slice(5, markerIdx) || 'image/jpeg'
+        rawB64 = rawB64.slice(markerIdx + marker.length).replace(/\s+/g, '')
+      }
     }
     const gPrompt = `Extract receipt JSON ONLY (no markdown, no explanation). Handle rotated/sideways/crumpled/Indian GST/international bills. Never invent values; use null if missing.
 Schema: {"raw_text":str,"vendor":str|null,"date":str|null,"invoice_number":str|null,"subtotal":num|null,"cgst":num|null,"sgst":num|null,"tax":num|null,"discount":num|null,"service_charge":num|null,"round_off":num|null,"total":num|null,"items":[{"name":str,"qty":num,"unit_price":num,"price":num}]}
