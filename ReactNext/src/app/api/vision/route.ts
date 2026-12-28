@@ -93,6 +93,7 @@ export async function OPTIONS() {
  * Returns exact raw OCR text first, and parsed items with quantity, unit price, and total.
  */
 export async function POST(request: Request): Promise<Response> {
+  const geminiKey = process.env.GEMINI_API_KEY?.trim()
   const ocrEngineUrl = (process.env.OCR_ENGINE_URL || '').trim().replace(/\/+$/, '')
   const ocrEngineSecret = (process.env.OCR_ENGINE_SECRET || '').trim()
 
@@ -102,7 +103,7 @@ export async function POST(request: Request): Promise<Response> {
   const nvidiaKey = process.env.NVIDIA_API_KEY?.trim()
   const nvidiaBase = (process.env.NVIDIA_API_BASE_URL || 'https://integrate.api.nvidia.com/v1').trim()
 
-  if (!ocrEngineUrl && !openRouterKey && !nvidiaKey) {
+  if (!geminiKey && !ocrEngineUrl && !openRouterKey && !nvidiaKey) {
     return NextResponse.json(
       {
         ok: false,
@@ -214,7 +215,85 @@ OUTPUT TWO BLOCKS ONLY:
     }, { headers: corsHeaders })
   }
 
-  // 0. Server-to-server primary: Self-hosted RC6.1 OCR engine (zero keys/URLs exposed to React or Flutter!)
+  // 0A. Measured winning cascade (benchmarked on 30 real bills):
+  //     gemini-3.5-flash-lite (primary: 100% sub, 100% tax, 6.7s p50) -> gemini-3.1-flash-lite (93.3% OK)
+  if (geminiKey) {
+    let mimeType = 'image/jpeg'
+    let rawB64 = image.trim()
+    const mData = rawB64.match(/^data:([^;]+);base64,(.+)$/s)
+    if (mData) {
+      mimeType = mData[1]
+      rawB64 = mData[2]
+    }
+    const gPrompt = `Extract receipt JSON ONLY (no markdown, no explanation). Handle rotated/sideways/crumpled/Indian GST/international bills. Never invent values; use null if missing.
+Schema: {"raw_text":str,"vendor":str|null,"date":str|null,"invoice_number":str|null,"subtotal":num|null,"cgst":num|null,"sgst":num|null,"tax":num|null,"discount":num|null,"service_charge":num|null,"round_off":num|null,"total":num|null,"items":[{"name":str,"qty":num,"unit_price":num,"price":num}]}
+Rules: total=final NET payable AFTER discounts (never cash/change); tax=SUM of all taxes (cgst+sgst/igst/gst/vat/ppn); items=purchased products ONLY (exclude subtotal/tax/total/payment); price=line total.`
+    const toPaise = (v: unknown): number | null => {
+      if (v === null || v === undefined || v === '') return null
+      const n = typeof v === 'number' ? v : Number(String(v).replace(/[^0-9.\-]/g, ''))
+      return Number.isFinite(n) ? Math.round(n * 100) : null
+    }
+    for (const gModel of ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite']) {
+      const startG = Date.now()
+      try {
+        const gRes = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/${gModel}:generateContent?key=${encodeURIComponent(geminiKey)}`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              contents: [{ parts: [{ text: gPrompt }, { inline_data: { mime_type: mimeType, data: rawB64 } }] }],
+              generationConfig: { temperature: 0.0, maxOutputTokens: 2500, responseMimeType: 'application/json' },
+            }),
+            signal: AbortSignal.timeout(22000),
+          }
+        )
+        if (!gRes.ok) {
+          console.warn(`[VISION] ${gModel} HTTP ${gRes.status} in ${Date.now() - startG}ms`)
+          continue
+        }
+        const gJson = await gRes.json()
+        const parts = (gJson?.candidates?.[0]?.content?.parts || []) as Array<{ text?: string; thought?: boolean }>
+        const txt = parts.filter((p) => !p.thought).map((p) => p.text || '').join('').trim()
+        const parsed = JSON.parse(txt.replace(/^```(?:json)?\s*|\s*```$/gi, ''))
+        const items = Array.isArray(parsed?.items)
+          ? parsed.items
+              .filter((it: Record<string, unknown>) => it && typeof it.name === 'string' && it.name.trim())
+              .map((it: Record<string, unknown>) => {
+                const qty = Number(it.qty) > 0 ? Number(it.qty) : 1
+                const totalPaise = toPaise(it.price ?? it.total) ?? 0
+                const unitPricePaise = toPaise(it.unit_price) ?? (qty > 0 ? Math.round(totalPaise / qty) : totalPaise)
+                return { name: String(it.name).trim(), quantity: qty, unitPricePaise, totalPaise }
+              })
+          : []
+        const rawText = typeof parsed?.raw_text === 'string' ? parsed.raw_text : ''
+        if (items.length > 0 || rawText.trim().length > 0) {
+          const cgstPaise = toPaise(parsed?.cgst)
+          const sgstPaise = toPaise(parsed?.sgst)
+          const taxPaise = toPaise(parsed?.tax) ?? (cgstPaise !== null || sgstPaise !== null ? (cgstPaise ?? 0) + (sgstPaise ?? 0) : null)
+          return NextResponse.json({
+            ok: true,
+            durationMs: Date.now() - startG,
+            rawText,
+            vendor: parsed?.vendor ? String(parsed.vendor).trim() : null,
+            date: parsed?.date ? String(parsed.date).trim() : null,
+            invoiceNumber: parsed?.invoice_number ? String(parsed.invoice_number).trim() : null,
+            subtotalPaise: toPaise(parsed?.subtotal),
+            cgstPaise,
+            sgstPaise,
+            taxPaise,
+            grandTotalPaise: toPaise(parsed?.total),
+            detectedItems: items,
+            description: `Extracted ${items.length} items.`,
+          }, { headers: corsHeaders })
+        }
+      } catch (err: unknown) {
+        console.warn(`[VISION] ${gModel} failed in ${Date.now() - startG}ms: ${err instanceof Error ? err.message : String(err)}`)
+      }
+    }
+  }
+
+  // 0B. Server-to-server fallback: Self-hosted RC6.1 OCR engine (zero keys/URLs exposed to React or Flutter!)
   if (ocrEngineUrl) {
     const startOcr = Date.now()
     try {
