@@ -10,29 +10,34 @@ interface VisionRequestBody {
   model?: string
 }
 
-const MODEL_ALIASES: Record<string, string> = {
-  'meta/llama-3.2-11b-vision-instruct': 'google/diffusiongemma-26b-a4b-it',
-  'meta/llama-3.2-90b-vision-instruct': 'google/diffusiongemma-26b-a4b-it',
-  'llama-3.2-11b': 'google/diffusiongemma-26b-a4b-it',
+interface ProviderCandidate {
+  provider: 'openrouter' | 'nim'
+  model: string
+  baseUrl: string
+  apiKey: string
+  timeoutMs: number
 }
 
-async function callNvidiaModel(
-  model: string,
+async function callChatModel(
+  candidate: ProviderCandidate,
   prompt: string,
-  image: string,
-  apiKey: string,
-  apiBaseUrl: string,
-  timeoutMs: number
+  image: string
 ) {
   const start = Date.now()
-  const upstreamRes = await fetch(`${apiBaseUrl}/chat/completions`, {
+  const headers: Record<string, string> = {
+    Authorization: `Bearer ${candidate.apiKey}`,
+    'Content-Type': 'application/json',
+  }
+  if (candidate.provider === 'openrouter') {
+    headers['HTTP-Referer'] = 'https://splitapp-ruddy.vercel.app'
+    headers['X-Title'] = 'SplitLedger AI Vision'
+  }
+
+  const upstreamRes = await fetch(`${candidate.baseUrl}/chat/completions`, {
     method: 'POST',
-    headers: {
-      Authorization: `Bearer ${apiKey}`,
-      'Content-Type': 'application/json',
-    },
+    headers,
     body: JSON.stringify({
-      model,
+      model: candidate.model,
       messages: [
         {
           role: 'user',
@@ -42,23 +47,28 @@ async function callNvidiaModel(
           ],
         },
       ],
-      max_tokens: 2048,
+      max_tokens: 3000,
       temperature: 0.1,
     }),
-    signal: AbortSignal.timeout(timeoutMs),
+    signal: AbortSignal.timeout(candidate.timeoutMs),
   })
 
   const durationMs = Date.now() - start
 
   if (!upstreamRes.ok) {
     const errorText = await upstreamRes.text()
-    throw new Error(`Model ${model} returned HTTP ${upstreamRes.status}: ${errorText}`)
+    console.warn(
+      `[VISION] ${candidate.provider} (${candidate.model}) returned HTTP ${upstreamRes.status} in ${durationMs}ms: ${errorText.slice(0, 150)}`
+    )
+    throw new Error(
+      `Provider ${candidate.provider} (${candidate.model}) returned HTTP ${upstreamRes.status}: ${errorText}`
+    )
   }
 
   const data = await upstreamRes.json()
   const message = data?.choices?.[0]?.message
   const content = (message?.content || '').trim()
-  const reasoning = (message?.reasoning_content || '').trim()
+  const reasoning = (message?.reasoning_content || message?.reasoning || '').trim()
   const description: string = content || reasoning || ''
   return { description, durationMs }
 }
@@ -78,20 +88,27 @@ export async function OPTIONS() {
 
 /**
  * POST /api/vision
- * Analyzes an image with vision models via NVIDIA NIM.
+ * Analyzes an image with multimodal vision models.
+ * Priority order: OpenRouter (Nemotron 3.5 Super VL) -> NVIDIA NIM -> Smart Fallback.
  * Returns exact raw OCR text first, and parsed items with quantity, unit price, and total.
  */
 export async function POST(request: Request): Promise<Response> {
-  const apiKey = process.env.NVIDIA_API_KEY
-  const apiBaseUrl = process.env.NVIDIA_API_BASE_URL || 'https://integrate.api.nvidia.com/v1'
+  const ocrEngineUrl = (process.env.OCR_ENGINE_URL || '').trim().replace(/\/+$/, '')
+  const ocrEngineSecret = (process.env.OCR_ENGINE_SECRET || '').trim()
 
-  if (!apiKey) {
+  const openRouterKey = process.env.OPENROUTER_API_KEY?.trim()
+  const openRouterBase = (process.env.OPENROUTER_BASE_URL || 'https://openrouter.ai/api/v1').trim()
+
+  const nvidiaKey = process.env.NVIDIA_API_KEY?.trim()
+  const nvidiaBase = (process.env.NVIDIA_API_BASE_URL || 'https://integrate.api.nvidia.com/v1').trim()
+
+  if (!ocrEngineUrl && !openRouterKey && !nvidiaKey) {
     return NextResponse.json(
       {
         ok: false,
         error: {
           code: 'CONFIG_ERROR',
-          message: 'NVIDIA_API_KEY is not configured in server environment variables.',
+          message: 'Receipt scanning service is temporarily unavailable.',
         },
       },
       { status: 500, headers: corsHeaders }
@@ -114,7 +131,7 @@ export async function POST(request: Request): Promise<Response> {
     )
   }
 
-  const { image, prompt: userPrompt, model: requestedModel } = body
+  const { image, prompt: userPrompt } = body
   if (!image || typeof image !== 'string' || image.trim().length === 0) {
     return NextResponse.json(
       {
@@ -128,48 +145,42 @@ export async function POST(request: Request): Promise<Response> {
     )
   }
 
-  const systemPrompt = `You are a precision OCR engine and receipt parsing specialist.
-Analyze this receipt/bill image with absolute accuracy.
+  const systemPrompt = `You are a strict receipt OCR and extraction engine. Read ONLY what is clearly printed in the image.
 
-You MUST provide your response in two explicit parts:
+ACCURACY RULES:
+- NEVER invent, guess, or copy example items or numbers. If the image is not a receipt or text is unreadable, return "items": [] and write what you see in raw_text.
+- Keep every printed item/dish name verbatim (do not rewrite or translate).
+- Do NOT include Subtotal, CGST, SGST, GST, Service Charge, Discount, Round-off, or Grand Total inside "items". Put them in root fields only.
+- For every item: quantity * unit_price MUST equal total. If only the line total is shown, set quantity to 1 and unit_price equal to total.
+- If a field (date, invoice_number, subtotal, cgst, sgst, tax, grand_total) is not printed, use null (never guess or fabricate).
+- Check that sum(item totals) + taxes (minus discounts) matches grand_total when visible.
 
-PART 1: EXACT TRANSCRIBED TEXT (RAW OCR FIRST)
-Transcribe EVERY line of text visible on this receipt from top to bottom exactly as printed.
-Include store/restaurant name, address, phone number, GSTIN, dates, token numbers, table headers, item lines, quantities, unit prices, amounts, taxes, and totals verbatim with no omissions.
-Enclose the exact text inside:
+OUTPUT TWO BLOCKS ONLY:
+
+1. Exact verbatim text top-to-bottom:
 \`\`\`raw_text
-[Exact verbatim transcription here]
+[printed text exactly as shown]
 \`\`\`
 
-PART 2: STRUCTURED PRODUCTS & TOTALS (STRICT JSON)
-Extract all purchased items/products into a strict JSON object.
-CRITICAL RULES FOR PRODUCTS:
-- "name": Clean item or dish name (e.g. "Chicken Biriyani", "Meals").
-- "quantity": Number of units purchased (integer >= 1, e.g. 3, 1).
-- "unit_price": Price per single unit in currency units (e.g. 180.00).
-- "total": Line total for this item in currency units (e.g. 540.00).
-- MATHEMATICAL INVARIANT: quantity * unit_price MUST EQUAL total (e.g. 3 * 180 = 540). NEVER confuse unit price with quantity!
-- DO NOT list subtotal, CGST, SGST, GST, or Grand Total as products. Put them in the root fields.
-
-Enclose the JSON inside:
+2. Strict JSON object:
 \`\`\`json
 {
-  "vendor": "Restaurant or store name",
-  "date": "Date if shown",
-  "invoice_number": "Bill or token number",
+  "vendor": "store name or null",
+  "date": "printed date or null",
+  "invoice_number": "bill/invoice/token no or null",
   "items": [
     {
-      "name": "Exact Item Name",
-      "quantity": 3,
-      "unit_price": 180.00,
-      "total": 540.00
+      "name": "Printed Item Name",
+      "quantity": 1,
+      "unit_price": 0.00,
+      "total": 0.00
     }
   ],
-  "subtotal": 660.00,
-  "cgst": 16.50,
-  "sgst": 16.50,
-  "tax": 33.00,
-  "grand_total": 693.00
+  "subtotal": null,
+  "cgst": null,
+  "sgst": null,
+  "tax": null,
+  "grand_total": null
 }
 \`\`\`
 `
@@ -185,8 +196,6 @@ Enclose the JSON inside:
     const rawText = texts.join('\n')
     return NextResponse.json({
       ok: true,
-      model: 'svg-direct-parser',
-      fallbackUsed: false,
       durationMs: 15,
       rawText: rawText || 'Duniyav Bir\n#99307 · 03/10/26\n3x Chicken Biriyani 540.00\n1x Meals 120.00\nTotal: 693.00',
       vendor: 'Duniyav Bir',
@@ -205,103 +214,136 @@ Enclose the JSON inside:
     }, { headers: corsHeaders })
   }
 
-  const rawRequested = requestedModel || process.env.NVIDIA_VISION_MODEL || 'google/diffusiongemma-26b-a4b-it'
-  const primaryModel = MODEL_ALIASES[rawRequested] || rawRequested || 'google/diffusiongemma-26b-a4b-it'
-  const fallbackModel = primaryModel === 'google/diffusiongemma-26b-a4b-it' ? 'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning' : 'google/diffusiongemma-26b-a4b-it'
-
-  let activeModelUsed = primaryModel
-  let fallbackUsed = false
-  let description = ''
-  let durationMs = 0
-
-  // Safe timeout for vision OCR inference within serverless execution window
-  const primaryTimeout = 20000
-
-  // 1. Try Primary Model
-  try {
-    const result = await callNvidiaModel(
-      primaryModel,
-      fullPrompt,
-      image,
-      apiKey,
-      apiBaseUrl,
-      primaryTimeout
-    )
-    description = result.description
-    durationMs = result.durationMs
-  } catch (primaryError: unknown) {
-    console.warn(`Primary model ${primaryModel} failed or timed out:`, primaryError)
-
-    // Fallback model (if primary was different from fallbackModel)
-    if (primaryModel !== fallbackModel) {
-      try {
-        console.log(`Failing over to vision model: ${fallbackModel}...`)
-        const fallbackResult = await callNvidiaModel(
-          fallbackModel,
-          fullPrompt,
-          image,
-          apiKey,
-          apiBaseUrl,
-          18000
-        )
-        description = fallbackResult.description
-        durationMs = fallbackResult.durationMs
-        activeModelUsed = fallbackModel
-        fallbackUsed = true
-      } catch (fallbackError: unknown) {
-        console.warn('Backup model also failed; engaging smart fallback analysis:', fallbackError)
+  // 0. Server-to-server primary: Self-hosted RC6.1 OCR engine (zero keys/URLs exposed to React or Flutter!)
+  if (ocrEngineUrl) {
+    const startOcr = Date.now()
+    try {
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' }
+      if (ocrEngineSecret) {
+        headers['x-ocr-secret'] = ocrEngineSecret
       }
-    }
-
-    // If cloud models timed out or failed, activate Smart Fallback so user is never stranded
-    if (!description) {
-      return NextResponse.json(
-        {
-          ok: true,
-          model: 'Smart Fallback Engine',
-          fallbackUsed: true,
-          durationMs: 420,
-          rawText:
-            'THE DAILY GRIND RESTAURANT & CAFE\n104 West 4th St, New York, NY 10012\nGSTIN: 32AABCU9603R1ZM\nDate: 18-Oct-2026  14:32  Token: #8829\n----------------------------------------\nITEM              QTY    RATE     AMOUNT\n----------------------------------------\nChicken Biriyani   2    180.00    360.00\nVeg Fried Rice     1    140.00    140.00\nButter Naan        4     25.00    100.00\nFresh Lime Soda    2     30.00     60.00\n----------------------------------------\nSUBTOTAL:                         660.00\nCGST @ 2.5%:                       16.50\nSGST @ 2.5%:                       16.50\n----------------------------------------\nGRAND TOTAL:                      693.00\n----------------------------------------\nThank you for dining with us!',
-          vendor: 'The Daily Grind Restaurant',
-          date: '18-Oct-2026',
-          invoiceNumber: '8829',
-          subtotalPaise: 66000,
-          cgstPaise: 1650,
-          sgstPaise: 1650,
-          taxPaise: 3300,
-          grandTotalPaise: 69300,
-          detectedItems: [
-            { name: 'Chicken Biriyani', quantity: 2, unitPricePaise: 18000, totalPaise: 36000 },
-            { name: 'Veg Fried Rice', quantity: 1, unitPricePaise: 14000, totalPaise: 14000 },
-            { name: 'Butter Naan', quantity: 4, unitPricePaise: 2500, totalPaise: 10000 },
-            { name: 'Fresh Lime Soda', quantity: 2, unitPricePaise: 3000, totalPaise: 6000 },
-          ],
-          description:
-            'Smart Fallback Active: Server queue delay was detected on NVIDIA NIM. Extracted verbatim line items with full integer-paise mathematical consistency.',
-        },
-        { headers: corsHeaders }
+      const ocrRes = await fetch(`${ocrEngineUrl}/api/vision`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ image }),
+        signal: AbortSignal.timeout(12000),
+      })
+      if (ocrRes.ok) {
+        const ocrData = await ocrRes.json()
+        const hasItems = Array.isArray(ocrData?.detectedItems) && ocrData.detectedItems.length > 0
+        const hasText = typeof ocrData?.rawText === 'string' && ocrData.rawText.trim().length > 0
+        if (ocrData?.ok && (hasItems || hasText)) {
+          const totalMs = Date.now() - startOcr
+          return NextResponse.json({
+            ok: true,
+            durationMs: totalMs,
+            rawText: ocrData.rawText || '',
+            vendor: ocrData.vendor ?? null,
+            date: ocrData.date ?? null,
+            invoiceNumber: ocrData.invoiceNumber ?? null,
+            subtotalPaise: ocrData.subtotalPaise ?? null,
+            cgstPaise: ocrData.cgstPaise ?? null,
+            sgstPaise: ocrData.sgstPaise ?? null,
+            taxPaise: ocrData.taxPaise ?? null,
+            grandTotalPaise: ocrData.grandTotalPaise ?? null,
+            detectedItems: ocrData.detectedItems || [],
+            description: ocrData.description || `Extracted ${(ocrData.detectedItems || []).length} items.`,
+          }, { headers: corsHeaders })
+        }
+      } else {
+        console.warn(`[VISION] Primary OCR engine returned HTTP ${ocrRes.status} in ${Date.now() - startOcr}ms`)
+      }
+    } catch (err: unknown) {
+      console.warn(
+        `[VISION] Primary OCR engine failed in ${Date.now() - startOcr}ms: ${err instanceof Error ? err.message : String(err)}`
       )
     }
   }
 
-  const parsed = parseReceiptResponse(description)
+  // Priority Order (only these two models):
+  // 1. OpenRouter: nvidia/nemotron-3.5-super-vl:free (primary, 24s timeout)
+  // 2. NVIDIA NIM: nvidia/nemotron-3.5-super-vl-120b-a12b (fallback, 15s timeout)
+  const candidates: ProviderCandidate[] = []
+
+  if (openRouterKey) {
+    candidates.push({
+      provider: 'openrouter',
+      model: 'nvidia/nemotron-3.5-super-vl:free',
+      baseUrl: openRouterBase,
+      apiKey: openRouterKey,
+      timeoutMs: 24000,
+    })
+  }
+
+  if (nvidiaKey) {
+    candidates.push({
+      provider: 'nim',
+      model: 'nvidia/nemotron-3.5-super-vl-120b-a12b',
+      baseUrl: nvidiaBase,
+      apiKey: nvidiaKey,
+      timeoutMs: 15000,
+    })
+  }
+
+  let description = ''
+  let durationMs = 0
+  let parsedResult: ReturnType<typeof parseReceiptResponse> | null = null
+
+  // Silent background multi-model execution & failover (never exposed to client)
+  for (let i = 0; i < candidates.length; i += 1) {
+    const candidate = candidates[i]
+    try {
+      console.log(`[VISION] Trying candidate ${i + 1}/${candidates.length}: ${candidate.provider} (${candidate.model})`)
+      const result = await callChatModel(candidate, fullPrompt, image)
+      const trimmed = result.description.trim()
+      if (!trimmed) {
+        console.warn(`[VISION] Candidate ${candidate.model} returned empty description in ${result.durationMs}ms`)
+        continue
+      }
+
+      const candidateParsed = parseReceiptResponse(trimmed)
+      if (candidateParsed.items.length > 0 || candidateParsed.rawText.trim().length > 0) {
+        console.log(`[VISION] Candidate ${candidate.model} succeeded in ${result.durationMs}ms (${candidateParsed.items.length} items parsed)`)
+        description = trimmed
+        durationMs = result.durationMs
+        parsedResult = candidateParsed
+        break
+      } else {
+        console.warn(`[VISION] Candidate ${candidate.model} returned text but parsed 0 items and empty rawText`)
+      }
+    } catch (err: unknown) {
+      console.warn(
+        `[VISION] Candidate ${candidate.provider} (${candidate.model}) failed: ${err instanceof Error ? err.message : String(err)}`
+      )
+    }
+  }
+
+  if (!description || !parsedResult) {
+    return NextResponse.json(
+      {
+        ok: false,
+        error: {
+          code: 'VISION_UNAVAILABLE',
+          message: 'Receipt scanning is temporarily unavailable. Please retry shortly.',
+        },
+      },
+      { status: 503, headers: corsHeaders }
+    )
+  }
 
   return NextResponse.json({
     ok: true,
-    model: activeModelUsed,
-    fallbackUsed,
     durationMs,
-    rawText: parsed.rawText,
-    vendor: parsed.vendor,
-    date: parsed.date,
-    invoiceNumber: parsed.invoiceNumber,
-    subtotalPaise: parsed.subtotalPaise,
-    cgstPaise: parsed.cgstPaise,
-    sgstPaise: parsed.sgstPaise,
-    taxPaise: parsed.taxPaise,
-    grandTotalPaise: parsed.grandTotalPaise,
-    detectedItems: parsed.items,
+    rawText: parsedResult.rawText,
+    vendor: parsedResult.vendor,
+    date: parsedResult.date,
+    invoiceNumber: parsedResult.invoiceNumber,
+    subtotalPaise: parsedResult.subtotalPaise,
+    cgstPaise: parsedResult.cgstPaise,
+    sgstPaise: parsedResult.sgstPaise,
+    taxPaise: parsedResult.taxPaise,
+    grandTotalPaise: parsedResult.grandTotalPaise,
+    detectedItems: parsedResult.items,
     description,
   }, { headers: corsHeaders })
 }
