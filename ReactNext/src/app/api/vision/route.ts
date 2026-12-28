@@ -229,8 +229,8 @@ OUTPUT TWO BLOCKS ONLY:
       }
     }
     const gPrompt = `Extract receipt JSON ONLY (no markdown, no explanation). Handle rotated/sideways/crumpled/Indian GST/international bills. Never invent values; use null if missing.
-Schema: {"raw_text":str,"vendor":str|null,"date":str|null,"invoice_number":str|null,"subtotal":num|null,"cgst":num|null,"sgst":num|null,"tax":num|null,"discount":num|null,"service_charge":num|null,"round_off":num|null,"total":num|null,"items":[{"name":str,"qty":num,"unit_price":num,"price":num}]}
-Rules: total=final NET payable AFTER discounts (never cash/change); tax=SUM of all taxes (cgst+sgst/igst/gst/vat/ppn); items=purchased products ONLY (exclude subtotal/tax/total/payment); price=line total.`
+Schema: {"vendor":str|null,"date":str|null,"invoice_number":str|null,"subtotal":num|null,"cgst":num|null,"sgst":num|null,"tax":num|null,"discount":num|null,"service_charge":num|null,"round_off":num|null,"total":num|null,"items":[{"name":str,"qty":num,"unit_price":num,"price":num}],"raw_text":str}
+Rules: total=final NET payable AFTER discounts (never cash/change); tax=SUM of all taxes (cgst+sgst/igst/gst/vat/ppn); items=purchased products ONLY (exclude subtotal/tax/total/payment); price=line total; raw_text=key printed header/footer lines only (do not repeat full item table).`
     const toPaise = (v: unknown): number | null => {
       if (v === null || v === undefined || v === '') return null
       const n = typeof v === 'number' ? v : Number(String(v).replace(/[^0-9.\-]/g, ''))
@@ -246,7 +246,7 @@ Rules: total=final NET payable AFTER discounts (never cash/change); tax=SUM of a
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
               contents: [{ parts: [{ text: gPrompt }, { inline_data: { mime_type: mimeType, data: rawB64 } }] }],
-              generationConfig: { temperature: 0.0, maxOutputTokens: 2500, responseMimeType: 'application/json' },
+              generationConfig: { temperature: 0.0, maxOutputTokens: 8192, responseMimeType: 'application/json' },
             }),
             signal: AbortSignal.timeout(22000),
           }

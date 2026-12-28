@@ -9,8 +9,8 @@ const MODELS = ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite'];
 
 const PROMPT =
   'Extract receipt JSON ONLY (no markdown). Handle rotated/sideways/crumpled/Indian GST/international bills. Never invent values; use null if missing.\n' +
-  'Schema: {"raw_text":str,"vendor":str|null,"date":str|null,"invoice_number":str|null,"subtotal":num|null,"cgst":num|null,"sgst":num|null,"tax":num|null,"discount":num|null,"service_charge":num|null,"round_off":num|null,"total":num|null,"items":[{"name":str,"qty":num,"unit_price":num,"price":num}]}\n' +
-  'Rules: total=final NET payable AFTER discounts; tax=SUM of all taxes (cgst+sgst/igst/gst/vat/ppn); items=products ONLY; price=line total.';
+  'Schema: {"vendor":str|null,"date":str|null,"invoice_number":str|null,"subtotal":num|null,"cgst":num|null,"sgst":num|null,"tax":num|null,"discount":num|null,"service_charge":num|null,"round_off":num|null,"total":num|null,"items":[{"name":str,"qty":num,"unit_price":num,"price":num}],"raw_text":str}\n' +
+  'Rules: total=final NET payable AFTER discounts; tax=SUM of all taxes (cgst+sgst/igst/gst/vat/ppn); items=products ONLY; price=line total; raw_text=key header/footer lines only.';
 
 const toPaise = (v) => {
   if (v === null || v === undefined || v === '') return null;
@@ -43,8 +43,14 @@ export default {
 
     let mimeType = 'image/jpeg';
     let rawB64 = img;
-    const m = img.match(/^data:([^;]+);base64,(.+)$/s);
-    if (m) { mimeType = m[1]; rawB64 = m[2]; }
+    if (img.startsWith('data:')) {
+      const marker = ';base64,';
+      const idx = img.indexOf(marker);
+      if (idx > 5) {
+        mimeType = img.slice(5, idx) || 'image/jpeg';
+        rawB64 = img.slice(idx + marker.length).replace(/\s+/g, '');
+      }
+    }
 
     if (env.GEMINI_API_KEY) {
       for (const model of MODELS) {
@@ -57,7 +63,7 @@ export default {
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({
                 contents: [{ parts: [{ text: PROMPT }, { inline_data: { mime_type: mimeType, data: rawB64 } }] }],
-                generationConfig: { temperature: 0.0, maxOutputTokens: 2500, responseMimeType: 'application/json' },
+                generationConfig: { temperature: 0.0, maxOutputTokens: 8192, responseMimeType: 'application/json' },
               }),
               signal: AbortSignal.timeout(22000),
             }
