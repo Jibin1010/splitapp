@@ -226,7 +226,7 @@ OUTPUT TWO BLOCKS ONLY:
         method: 'POST',
         headers,
         body: JSON.stringify({ image }),
-        signal: AbortSignal.timeout(12000),
+        signal: AbortSignal.timeout(30000),
       })
       if (ocrRes.ok) {
         const ocrData = await ocrRes.json()
@@ -271,7 +271,7 @@ OUTPUT TWO BLOCKS ONLY:
       model: 'nvidia/nemotron-3.5-super-vl:free',
       baseUrl: openRouterBase,
       apiKey: openRouterKey,
-      timeoutMs: 24000,
+      timeoutMs: 12000,
     })
   }
 
@@ -281,7 +281,7 @@ OUTPUT TWO BLOCKS ONLY:
       model: 'nvidia/nemotron-3.5-super-vl-120b-a12b',
       baseUrl: nvidiaBase,
       apiKey: nvidiaKey,
-      timeoutMs: 15000,
+      timeoutMs: 10000,
     })
   }
 
