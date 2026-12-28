@@ -45,17 +45,34 @@ _SO.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
 _STATE: dict[str, Any] = {}
 
 
+def _resolve_models_dir() -> str:
+    bundled = os.path.join(PKG_ROOT, "models")
+    if os.path.exists(os.path.join(bundled, "rc61", "rc6_manifest.json")):
+        return bundled
+    tmp_m = "/tmp/rc61_models"
+    if not os.path.exists(os.path.join(tmp_m, "rc61", "rc6_manifest.json")):
+        os.environ["MODELS_DEST_DIR"] = tmp_m
+        sys.path.insert(0, PKG_ROOT)
+        import fetch_models
+        fetch_models.fetch_all()
+    return tmp_m
+
+
 def _load_once() -> None:
     if _STATE.get("ready"):
         return
     t0 = time.perf_counter()
+    models_root = _resolve_models_dir()
+    rc3_root = os.path.join(models_root, "rc3")
+    ocr_adapter.MODEL_ROOT = rc3_root
+    os.environ["RC3_MODEL_ROOT"] = rc3_root
     rc3 = NeuralReceiptEngineV3(
         config_path=os.path.join(ENG_DIR, "configs", "v3.yaml"),
-        models_dir=os.path.join(PKG_ROOT, "models", "rc3"),
+        models_dir=rc3_root,
         calibrator_path=os.path.join(ENG_DIR, "artifacts", "calibrator.json"),
         policy_path=os.path.join(ENG_DIR, "artifacts", "policy.json"),
     )
-    m_dir = os.path.join(PKG_ROOT, "models", "rc61")
+    m_dir = os.path.join(models_root, "rc61")
     cfg = json.load(open(os.path.join(m_dir, "rc6_manifest.json")))
     ens = [
         (ort.InferenceSession(os.path.join(m_dir, e["file"]), sess_options=_SO, providers=["CPUExecutionProvider"]), e["feat_ver"], float(e["weight"]))

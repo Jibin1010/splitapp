@@ -62,7 +62,7 @@ class ReleaseReceiptEngine:
         self.ocr_pass2 = None
         pass2_extra_mb = 0.0
 
-        final_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "models", "rc3", "final")
+        final_dir = os.path.join(os.environ.get("RC3_MODEL_ROOT", os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "models", "rc3")), "final")
         s1_path = os.path.join(final_dir, "layout_student_v1_int8.onnx")
         s2_path = os.path.join(final_dir, "layout_student_nextgen_int8.onnx")
 
