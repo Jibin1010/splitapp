@@ -5,7 +5,7 @@ import { User } from 'lucide-react'
 import type { Bill, Person, ProductItem } from '@/types/split'
 import { assignedIdsOf, lineTotalOf } from '@/lib/calculations'
 import { formatMoney } from '@/lib/money'
-import { ProductNameInput, ProductQuantityInput, ProductUnitPriceInput } from '@/components/forms/product-form'
+import { ProductNameDisplay, ProductNameInput, ProductQuantityInput, ProductUnitPriceInput } from '@/components/forms/product-form'
 import { cn } from '@/lib/utils'
 import type { BillTotals } from './adjustments-list'
 import { AssignedCell } from './product-cells'
@@ -86,9 +86,10 @@ export function ProductMobileCards({
                         className="h-6 p-0 text-xs font-bold text-slate-900 border-none bg-transparent"
                       />
                     ) : (
-                      <span className="font-bold text-xs text-slate-900 truncate">
-                        {item.name || 'Untitled item'}
-                      </span>
+                      <ProductNameDisplay
+                        name={item.name}
+                        className="font-bold text-xs text-slate-900"
+                      />
                     )}
 
                     {/* Personal Share Pill [👤 ₹450.00] */}

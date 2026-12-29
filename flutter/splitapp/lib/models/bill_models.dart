@@ -6,6 +6,57 @@ import 'allocation_models.dart';
 import 'adjustment_models.dart';
 import 'settlement_models.dart';
 
+/// Zero-knowledge encrypted receipt file stored in Google Drive Vault
+class BillVaultFile {
+  final String fileId;
+  final String? folderId;
+  final String folderName;
+  final String fileName;
+  final String driveWebLink;
+  final String mimeType;
+  final String ivBase64;
+  final String uploadedAt;
+  final bool isEncrypted;
+
+  const BillVaultFile({
+    required this.fileId,
+    this.folderId,
+    required this.folderName,
+    required this.fileName,
+    required this.driveWebLink,
+    required this.mimeType,
+    required this.ivBase64,
+    required this.uploadedAt,
+    this.isEncrypted = true,
+  });
+
+  Map<String, dynamic> toJson() => {
+    'fileId': fileId,
+    if (folderId != null) 'folderId': folderId,
+    'folderName': folderName,
+    'fileName': fileName,
+    'driveWebLink': driveWebLink,
+    'mimeType': mimeType,
+    'ivBase64': ivBase64,
+    'uploadedAt': uploadedAt,
+    'isEncrypted': isEncrypted,
+  };
+
+  factory BillVaultFile.fromJson(Map<String, dynamic> json) {
+    return BillVaultFile(
+      fileId: json['fileId'] as String? ?? '',
+      folderId: json['folderId'] as String?,
+      folderName: json['folderName'] as String? ?? 'SplitLedger Receipts',
+      fileName: json['fileName'] as String? ?? 'receipt.enc',
+      driveWebLink: json['driveWebLink'] as String? ?? '',
+      mimeType: json['mimeType'] as String? ?? 'image/jpeg',
+      ivBase64: json['ivBase64'] as String? ?? '',
+      uploadedAt: json['uploadedAt'] as String? ?? DateTime.now().toIso8601String(),
+      isEncrypted: json['isEncrypted'] as bool? ?? true,
+    );
+  }
+}
+
 class Bill {
   final String id;
   final String name;
@@ -16,6 +67,8 @@ class Bill {
   final String? vendor;
   final String? date;
   final String? invoiceNumber;
+  final Map<String, String>? headTailPreferences;
+  final BillVaultFile? vaultFile;
   final String createdAt;
   final String updatedAt;
 
@@ -29,6 +82,8 @@ class Bill {
     this.vendor,
     this.date,
     this.invoiceNumber,
+    this.headTailPreferences,
+    this.vaultFile,
     required this.createdAt,
     required this.updatedAt,
   });
@@ -43,6 +98,8 @@ class Bill {
     String? vendor,
     String? date,
     String? invoiceNumber,
+    Map<String, String>? headTailPreferences,
+    BillVaultFile? vaultFile,
     String? createdAt,
     String? updatedAt,
   }) {
@@ -56,6 +113,8 @@ class Bill {
       vendor: vendor ?? this.vendor,
       date: date ?? this.date,
       invoiceNumber: invoiceNumber ?? this.invoiceNumber,
+      headTailPreferences: headTailPreferences ?? this.headTailPreferences,
+      vaultFile: vaultFile ?? this.vaultFile,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
     );
@@ -71,11 +130,24 @@ class Bill {
     if (vendor != null) 'vendor': vendor,
     if (date != null) 'date': date,
     if (invoiceNumber != null) 'invoiceNumber': invoiceNumber,
+    if (headTailPreferences != null) 'headTailPreferences': headTailPreferences,
+    if (vaultFile != null) 'vaultFile': vaultFile!.toJson(),
     'createdAt': createdAt,
     'updatedAt': updatedAt,
   };
 
   factory Bill.fromJson(Map<String, dynamic> json) {
+    Map<String, String>? prefs;
+    if (json['headTailPreferences'] is Map) {
+      prefs = (json['headTailPreferences'] as Map).map(
+        (k, v) => MapEntry(k.toString(), v.toString()),
+      );
+    }
+    BillVaultFile? vf;
+    if (json['vaultFile'] is Map<String, dynamic>) {
+      vf = BillVaultFile.fromJson(json['vaultFile'] as Map<String, dynamic>);
+    }
+
     return Bill(
       id: json['id'] as String? ?? '',
       name: json['name'] as String? ?? '',
@@ -92,6 +164,8 @@ class Bill {
       vendor: json['vendor'] as String?,
       date: json['date'] as String?,
       invoiceNumber: json['invoiceNumber'] as String?,
+      headTailPreferences: prefs,
+      vaultFile: vf,
       createdAt: json['createdAt'] as String? ?? DateTime.now().toIso8601String(),
       updatedAt: json['updatedAt'] as String? ?? DateTime.now().toIso8601String(),
     );

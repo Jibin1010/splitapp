@@ -21,8 +21,6 @@ export interface DialogPerson {
 
 export interface VisionApiResponse {
   ok: boolean
-  model?: string
-  fallbackUsed?: boolean
   durationMs?: number
   rawText?: string
   vendor?: string
@@ -41,38 +39,6 @@ export interface VisionApiResponse {
     message: string
   }
 }
-
-export interface VisionModelOption {
-  id: string
-  name: string
-  badge: string
-  subtitle: string
-  isRecommended: boolean
-}
-
-export const AVAILABLE_MODELS: VisionModelOption[] = [
-  {
-    id: 'google/diffusiongemma-26b-a4b-it',
-    name: 'Google DiffusionGemma 26B',
-    badge: 'Recommended · High Precision OCR',
-    subtitle: 'Fast, verbatim receipt OCR & automatic mathematical reconciliation',
-    isRecommended: true,
-  },
-  {
-    id: 'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning',
-    name: 'Nemotron Omni Reasoning 30B',
-    badge: 'Reasoning Engine',
-    subtitle: 'Deep reasoning analysis for complex or faded bills',
-    isRecommended: false,
-  },
-  {
-    id: 'meta/llama-3.2-90b-vision-instruct',
-    name: 'Meta Llama 3.2 90B Vision',
-    badge: 'High Accuracy',
-    subtitle: 'Deep visual document understanding & extraction',
-    isRecommended: false,
-  },
-]
 
 export interface PresetPrompt {
   id: string
@@ -98,8 +64,8 @@ export const PRESET_PROMPTS: PresetPrompt[] = [
   },
   {
     id: 'quick',
-    label: 'Quick Description',
-    description: 'Short summary of the receipt',
+    label: 'Quick Summary',
+    description: 'A short description of the receipt',
     prompt:
       'Describe what is in this image in detail. Mention all visible text, numbers, and key elements.',
   },

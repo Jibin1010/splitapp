@@ -22,7 +22,15 @@ import { formatTimestamp } from '@/lib/utils'
  * Locally saved bills. Everything lives in this browser's localStorage —
  * there is no cloud sync in this release.
  */
-export function HistoryDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+export function HistoryDialog({
+  open,
+  onOpenChange,
+  onBillOpened,
+}: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  onBillOpened?: () => void
+}) {
   const { dispatch } = useBillStore()
   const [entries, setEntries] = React.useState<HistoryEntry[]>([])
 
@@ -34,6 +42,7 @@ export function HistoryDialog({ open, onOpenChange }: { open: boolean; onOpenCha
 
   const handleOpen = (entry: HistoryEntry) => {
     dispatch({ type: 'LOAD_BILL', bill: entry.bill })
+    onBillOpened?.()
     onOpenChange(false)
   }
 

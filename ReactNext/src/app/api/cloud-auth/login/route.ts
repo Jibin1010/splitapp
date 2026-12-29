@@ -1,91 +1,112 @@
 import { NextResponse } from 'next/server'
 import {
   loginLocalUser,
-  registerLocalUser,
+  findExistingAccountByEmail,
   createCloudSession,
-  verifyCloudSession,
   getUnifiedIdentity,
+  getAuthUserProfile,
+  upsertLocalAuthUser,
+  recordIdentityVerification,
 } from '@/lib/supabase/db'
+import {
+  isGmailEmail,
+  validateGmailAddress,
+  validateStrongPassword,
+  pickBestDisplayName,
+  formatNameFromEmail,
+} from '@/lib/auth-validation'
 
 export async function POST(request: Request) {
   try {
     const body = await request.json().catch(() => ({}))
-    const { identifier, password } = body
+    const identifier = typeof body?.identifier === 'string' ? body.identifier : ''
+    const password = typeof body?.password === 'string' ? body.password : ''
 
-    if (!identifier || !password) {
+    const emailCheck = validateGmailAddress(identifier)
+    if (!emailCheck.valid || !emailCheck.normalizedEmail) {
       return NextResponse.json(
-        { success: false, error: 'Username/Email and password are required.' },
+        {
+          success: false,
+          code: 'INVALID_GMAIL',
+          error: emailCheck.error || 'Please sign in with a valid @gmail.com address.',
+        },
+        { status: 400 }
+      )
+    }
+    const cleanEmail = emailCheck.normalizedEmail
+
+    const passwordCheck = validateStrongPassword(password, { email: cleanEmail })
+    if (!passwordCheck.valid) {
+      return NextResponse.json(
+        {
+          success: false,
+          code: 'WEAK_PASSWORD',
+          error:
+            passwordCheck.error ||
+            'Password does not meet quality requirements (8+ chars, uppercase, lowercase, number, symbol, and no weak patterns like 1234).',
+        },
         { status: 400 }
       )
     }
 
-    // Check if user is already connected (active session from Google, WhatsApp, or previous session)
-    let currentIdentityId: string | undefined = body?.currentIdentityId
-    if (!currentIdentityId) {
-      const authHeader = request.headers.get('authorization')
-      const cookieHeader = request.headers.get('cookie') || ''
-      let token: string | null = null
-      if (authHeader?.startsWith('Bearer ')) {
-        token = authHeader.substring(7)
-      } else {
-        const match = cookieHeader.match(/cloud_session=([^;]+)/)
-        if (match) token = match[1]
-      }
-      if (token) {
-        const active = await verifyCloudSession(token)
-        if (active?.identityId) {
-          currentIdentityId = active.identityId
+    const result = await loginLocalUser(cleanEmail, password)
+
+    if (!result.success || !result.identity) {
+      if (result.error === 'User not found') {
+        const existingGoogle = await findExistingAccountByEmail(cleanEmail).catch(() => null)
+        if (existingGoogle?.exists && existingGoogle.hasGoogle) {
+          return NextResponse.json(
+            {
+              success: false,
+              code: 'USE_GOOGLE_OAUTH',
+              error:
+                'This Gmail was created with Google Sign-In and does not have a separate password. Click Continue with Google above.',
+            },
+            { status: 401 }
+          )
         }
-      }
-    }
 
-    let result = await loginLocalUser(identifier, password)
-
-    // AUTOMATIC ACCOUNT CREATION:
-    // If the user presses login without having created an account yet,
-    // automatically register the account and log them in seamlessly!
-    let wasAutoRegistered = false
-    if (!result.success && result.error === 'User not found') {
-      if (password.length < 6) {
         return NextResponse.json(
           {
             success: false,
-            error: 'Account not found. To automatically create an account, password must be at least 6 characters.',
+            code: 'ACCOUNT_NOT_FOUND',
+            error:
+              'No SplitLedger account found for this Gmail. Click Create Account or Continue with Google first.',
           },
-          { status: 400 }
+          { status: 404 }
         )
       }
 
-      const cleanId = String(identifier).trim()
-      const isEmail = cleanId.includes('@')
-      const email = isEmail ? cleanId : `${cleanId.replace(/[^a-zA-Z0-9_-]/g, '')}@local.splitapp.io`
-      const username = isEmail ? cleanId.split('@')[0] : cleanId
-      const displayName = username.charAt(0).toUpperCase() + username.slice(1)
-
-      const newUser = await registerLocalUser({
-        username,
-        email,
-        password,
-        displayName,
-        targetIdentityId: currentIdentityId,
-      })
-
-      wasAutoRegistered = true
-      result = {
-        success: true,
-        identity: {
-          id: newUser.identityId,
-          username: newUser.username,
-          email: newUser.email,
-          displayName: newUser.displayName,
-          avatarUrl: null,
-        },
-      }
-    } else if (!result.success || !result.identity) {
       return NextResponse.json(
-        { success: false, error: result.error || 'Invalid credentials' },
+        { success: false, code: 'INVALID_CREDENTIALS', error: result.error || 'Invalid credentials.' },
         { status: 401 }
       )
+    }
+
+    let verificationEvent: {
+      action: 'ACCOUNT_CREATION' | 'VERIFICATION'
+      count: number
+      timestamp: string
+    } | null = null
+    try {
+      const authUid = await upsertLocalAuthUser({
+        identityId: result.identity.id,
+        email: result.identity.email || cleanEmail,
+        name: result.identity.displayName,
+      })
+      const evt = await recordIdentityVerification({
+        identityId: authUid,
+        channel: 'email',
+      })
+      if (evt) {
+        verificationEvent = {
+          action: evt.verificationAction,
+          count: evt.verificationCount,
+          timestamp: evt.verifiedTimestamp,
+        }
+      }
+    } catch (evtErr) {
+      console.warn('Local login verification log warning:', evtErr)
     }
 
     const forwarded = request.headers.get('x-forwarded-for')
@@ -93,7 +114,31 @@ export async function POST(request: Request) {
     const userAgent = request.headers.get('user-agent') || ''
 
     const session = await createCloudSession(result.identity.id, clientIp, userAgent)
-    const unified = await getUnifiedIdentity(result.identity.id)
+    const [unified, authProf] = await Promise.all([
+      getUnifiedIdentity(result.identity.id),
+      getAuthUserProfile(result.identity.id).catch(() => null),
+    ])
+    const resolvedPhone = unified?.phone?.e164Phone || authProf?.phone || null
+    const resolvedEmail = result.identity.email || cleanEmail
+    const resolvedName =
+      pickBestDisplayName(
+        unified?.profile?.displayName,
+        authProf?.name,
+        result.identity.displayName,
+        formatNameFromEmail(resolvedEmail)
+      ) || 'User'
+    const hasGoogle = Boolean(unified?.google?.email || authProf?.hasGoogle)
+    const hasGmail = isGmailEmail(resolvedEmail)
+    const hasPhone = Boolean(resolvedPhone)
+    const resolvedTelegram =
+      unified?.telegram ||
+      (authProf?.hasTelegram
+        ? {
+            telegramUserId: authProf.telegramUserId,
+            telegramUsername: authProf.telegramUsername,
+          }
+        : null)
+    const hasTelegram = Boolean(resolvedTelegram?.telegramUserId)
 
     const response = NextResponse.json(
       {
@@ -101,19 +146,37 @@ export async function POST(request: Request) {
         user: {
           id: result.identity.id,
           username: result.identity.username,
-          email: result.identity.email,
-          name: result.identity.displayName,
+          email: resolvedEmail,
+          name: resolvedName,
           avatarUrl: result.identity.avatarUrl,
+          phone: resolvedPhone,
+          hasGoogle,
+          hasGmail,
+          hasPhone,
+          hasTelegram,
+          telegramUserId: resolvedTelegram?.telegramUserId ?? null,
+          telegramUsername: resolvedTelegram?.telegramUsername ?? null,
         },
+        hasGoogle,
+        hasGmail,
+        hasPhone,
+        hasTelegram,
         unified,
+        verification: verificationEvent,
         sessionToken: session.sessionToken,
-        autoRegistered: wasAutoRegistered,
       },
       { status: 200 }
     )
 
     response.cookies.set('cloud_session', session.sessionToken, {
       httpOnly: true,
+      secure: process.env.NODE_ENV === 'production',
+      sameSite: 'lax',
+      path: '/',
+      maxAge: 30 * 24 * 60 * 60,
+    })
+    response.cookies.set('cloud_session_active', '1', {
+      httpOnly: false,
       secure: process.env.NODE_ENV === 'production',
       sameSite: 'lax',
       path: '/',
@@ -128,4 +191,3 @@ export async function POST(request: Request) {
     )
   }
 }
-

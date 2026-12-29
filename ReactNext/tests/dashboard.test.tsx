@@ -307,6 +307,68 @@ describe('dashboard', () => {
     })
     expect(screen.getAllByText(/Your Share/i).length).toBeGreaterThan(0)
   })
+
+  it('links Sidebar Profile and Header avatar to /profile and keeps Settings strictly preferences-only', async () => {
+    const user = userEvent.setup()
+    render(
+      <BillStoreProvider>
+        <DashboardShell />
+      </BillStoreProvider>,
+    )
+
+    const profileLink = await screen.findByRole('link', { name: 'Profile' })
+    expect(profileLink).toHaveAttribute('href', '/profile')
+
+    const headerProfileLink = await screen.findByRole('link', { name: 'Open profile' })
+    expect(headerProfileLink).toHaveAttribute('href', '/profile')
+
+    expect(screen.queryByRole('button', { name: '5 Lakh Search' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Search Users/i })).not.toBeInTheDocument()
+
+    // Opening Settings shows preferences only — zero Phone/Identity/Verification/Profile items
+    await user.click(screen.getByRole('button', { name: 'Settings' }))
+    const settingsDialog = await screen.findByRole('dialog')
+    expect(within(settingsDialog).getByRole('heading', { name: 'Settings' })).toBeInTheDocument()
+    expect(within(settingsDialog).getByLabelText('Currency')).toBeInTheDocument()
+    expect(within(settingsDialog).getByText(/Privacy & Data Security/i)).toBeInTheDocument()
+    expect(within(settingsDialog).getByText('Data Reset')).toBeInTheDocument()
+
+    expect(within(settingsDialog).queryByText('Phone Number')).not.toBeInTheDocument()
+    expect(within(settingsDialog).queryByText('Hardware SIM binding')).not.toBeInTheDocument()
+    expect(within(settingsDialog).queryByText('Account Identity')).not.toBeInTheDocument()
+    expect(within(settingsDialog).queryByText('Verification History')).not.toBeInTheDocument()
+    expect(within(settingsDialog).queryByRole('button', { name: 'Connect Google' })).not.toBeInTheDocument()
+    expect(within(settingsDialog).queryByRole('button', { name: 'Open Profile' })).not.toBeInTheDocument()
+  })
+
+  it('when bill has no items, shows Products & prices with Full HD Lottie clip and hides all downstream settlement & payer sections', async () => {
+    // Clear storage and save an empty bill
+    window.localStorage.clear()
+    const emptyBill = {
+      ...createSampleBill('INR'),
+      items: [],
+    }
+    saveDraft(emptyBill)
+
+    render(<Dashboard />)
+
+    await waitFor(() => {
+      expect(screen.getAllByText(/Products & prices/i).length).toBeGreaterThan(0)
+    })
+
+    // Animation video is rendered
+    const anim = screen.getByLabelText('Products and prices animation')
+    expect(anim).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /AI Receipt Scanner/i })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Add Product Manually/i })).toBeInTheDocument()
+
+    // Downstream sections and adjustments that should NOT be visible when there are no products
+    expect(screen.queryByText(/Adjustments \(Optional\)/i)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Who paid the bill\? \(Head payers\)/i)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Settlement Paused: Paid Amounts Unbalanced/i)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Settlement graph/i)).not.toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: /Bill split summary breakdown/i })).not.toBeInTheDocument()
+  })
 })
 
 

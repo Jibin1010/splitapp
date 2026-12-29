@@ -78,10 +78,12 @@ class _PeoplePanelState extends State<PeoplePanel> {
         data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
         child: ExpansionTile(
           initiallyExpanded: true,
-          tilePadding:
-              const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-          leading: const Icon(Icons.people_alt_rounded,
-              size: 18, color: AppColors.primaryLight),
+          tilePadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+          leading: const Icon(
+            Icons.people_alt_rounded,
+            size: 18,
+            color: AppColors.primaryLight,
+          ),
           title: Row(
             children: [
               const Text(
@@ -99,6 +101,28 @@ class _PeoplePanelState extends State<PeoplePanel> {
                   label: bill.people.length.toString(),
                 ),
               ],
+              const Spacer(),
+              PopupMenuButton<String>(
+                tooltip: 'People actions',
+                onSelected: (value) {
+                  if (value == 'sample') {
+                    widget.state.load50DummyPeople();
+                  } else {
+                    widget.state.clearItemsAndAdjustments();
+                  }
+                },
+                itemBuilder: (_) => [
+                  const PopupMenuItem(
+                    value: 'sample',
+                    child: Text('Load 50 sample people'),
+                  ),
+                  if (bill.items.isNotEmpty || bill.adjustments.isNotEmpty)
+                    const PopupMenuItem(
+                      value: 'clear',
+                      child: Text('Clear items'),
+                    ),
+                ],
+              ),
             ],
           ),
           children: [
@@ -110,54 +134,6 @@ class _PeoplePanelState extends State<PeoplePanel> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // Action buttons bar
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 6,
-                    alignment: WrapAlignment.spaceBetween,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      const Text(
-                        'Participants with photos and payments.',
-                        style: TextStyle(
-                            fontSize: 11, color: AppColors.textMuted),
-                      ),
-                      Wrap(
-                        spacing: 6,
-                        children: [
-                          OutlinedButton.icon(
-                            onPressed: widget.state.load50DummyPeople,
-                            icon: const Icon(Icons.auto_awesome,
-                                size: 12, color: AppColors.primaryLight),
-                            label: const Text('Load 50 People',
-                                style: TextStyle(fontSize: 11)),
-                            style: OutlinedButton.styleFrom(
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 8, vertical: 4),
-                              side: BorderSide(
-                                  color: AppColors.primary
-                                      .withValues(alpha: 0.3)),
-                            ),
-                          ),
-                          if (bill.items.isNotEmpty ||
-                              bill.adjustments.isNotEmpty)
-                            TextButton(
-                              onPressed:
-                                  widget.state.clearItemsAndAdjustments,
-                              style: TextButton.styleFrom(
-                                padding: const EdgeInsets.symmetric(
-                                    horizontal: 8, vertical: 4),
-                                foregroundColor: AppColors.danger,
-                              ),
-                              child: const Text('Clear items',
-                                  style: TextStyle(fontSize: 11)),
-                            ),
-                        ],
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-
                   // Add Person Form
                   PeopleAddForm(
                     newName: _newName,
@@ -171,8 +147,8 @@ class _PeoplePanelState extends State<PeoplePanel> {
                       }
                     },
                     onPhotoChanged: (val) => _newPhoto = val,
-                    onTogglePhotoInput: () => setState(
-                        () => _showPhotoInput = !_showPhotoInput),
+                    onTogglePhotoInput: () =>
+                        setState(() => _showPhotoInput = !_showPhotoInput),
                     onAddPerson: _handleAddPerson,
                   ),
                   const SizedBox(height: 12),
@@ -184,21 +160,25 @@ class _PeoplePanelState extends State<PeoplePanel> {
                       child: TextField(
                         onChanged: (v) => setState(() => _search = v),
                         style: const TextStyle(
-                            fontSize: 12, color: AppColors.textPrimary),
+                          fontSize: 12,
+                          color: AppColors.textPrimary,
+                        ),
                         decoration: InputDecoration(
-                          prefixIcon: const Icon(Icons.search,
-                              size: 16, color: AppColors.textMuted),
+                          prefixIcon: const Icon(
+                            Icons.search,
+                            size: 16,
+                            color: AppColors.textMuted,
+                          ),
                           suffixIcon: _search.isNotEmpty
                               ? IconButton(
                                   icon: const Icon(Icons.close, size: 14),
-                                  onPressed: () =>
-                                      setState(() => _search = ''),
+                                  onPressed: () => setState(() => _search = ''),
                                 )
                               : null,
-                          hintText:
-                              'Search ${bill.people.length} people...',
-                          contentPadding:
-                              const EdgeInsets.symmetric(vertical: 4),
+                          hintText: 'Search ${bill.people.length} people...',
+                          contentPadding: const EdgeInsets.symmetric(
+                            vertical: 4,
+                          ),
                         ),
                       ),
                     ),
@@ -209,7 +189,9 @@ class _PeoplePanelState extends State<PeoplePanel> {
                     Text(
                       'Showing ${filteredPeople.length} of ${bill.people.length} people',
                       style: const TextStyle(
-                          fontSize: 10, color: AppColors.textMuted),
+                        fontSize: 10,
+                        color: AppColors.textMuted,
+                      ),
                     ),
                     const SizedBox(height: 6),
                   ],
@@ -219,8 +201,7 @@ class _PeoplePanelState extends State<PeoplePanel> {
                     Container(
                       padding: const EdgeInsets.all(20),
                       decoration: BoxDecoration(
-                        color: AppColors.surfaceElevated
-                            .withValues(alpha: 0.5),
+                        color: AppColors.surfaceElevated.withValues(alpha: 0.5),
                         borderRadius: BorderRadius.circular(8),
                         border: Border.all(color: AppColors.border),
                       ),
@@ -230,15 +211,18 @@ class _PeoplePanelState extends State<PeoplePanel> {
                           const Text(
                             'No people yet.',
                             style: TextStyle(
-                                fontSize: 13, color: AppColors.textMuted),
+                              fontSize: 13,
+                              color: AppColors.textMuted,
+                            ),
                           ),
                           const SizedBox(height: 8),
                           OutlinedButton.icon(
                             onPressed: widget.state.load50DummyPeople,
                             icon: const Icon(Icons.auto_awesome, size: 12),
                             label: const Text(
-                                'Load 50 dummy people with photos',
-                                style: TextStyle(fontSize: 11)),
+                              'Load 50 dummy people with photos',
+                              style: TextStyle(fontSize: 11),
+                            ),
                           ),
                         ],
                       ),
@@ -249,15 +233,13 @@ class _PeoplePanelState extends State<PeoplePanel> {
                       child: ListView.separated(
                         shrinkWrap: true,
                         itemCount: filteredPeople.length,
-                        separatorBuilder: (ctx, i) =>
-                            const SizedBox(height: 8),
+                        separatorBuilder: (ctx, i) => const SizedBox(height: 8),
                         itemBuilder: (ctx, index) {
                           final person = filteredPeople[index];
                           return PeopleListTile(
                             person: person,
                             state: widget.state,
-                            onRemove: () =>
-                                showConfirmRemovePersonDialog(
+                            onRemove: () => showConfirmRemovePersonDialog(
                               context,
                               person: person,
                               state: widget.state,

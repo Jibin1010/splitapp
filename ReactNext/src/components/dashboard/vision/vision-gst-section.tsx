@@ -6,10 +6,15 @@ import {
   Receipt,
   Calendar,
   CheckCircle2,
+  AlertCircle,
+  Percent,
+  Check,
+  Users,
+  PieChart,
+  SlidersHorizontal,
 } from 'lucide-react'
-import { Input } from '@/components/ui/input'
-import { Checkbox } from '@/components/ui/checkbox'
 import { PersonAvatar } from '@/components/ui/person-avatar'
+import { PastelPercentStepper } from '@/components/ui/pastel-percent-stepper'
 import { formatMoney } from '@/lib/money'
 import { cn } from '@/lib/utils'
 import type { DialogPerson, EditableDetectedItem } from './vision-types'
@@ -203,96 +208,137 @@ export function VisionGstSection({
         </div>
       </div>
 
-      {/* STEP 3: GST / TAX PERCENTAGE ALLOCATION */}
-      <div className="rounded-2xl border border-slate-200/90 bg-white p-4 space-y-3 shadow-2xs">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/70 pb-2.5">
-          <div className="flex items-center gap-2">
-            <span className="flex size-7 items-center justify-center rounded-lg bg-blue-600 text-white font-extrabold text-xs shadow-2xs">
-              %
+      {/* STEP 3: GST / TAX PERCENTAGE ALLOCATION (Matching Pastel GST Percentage Split UI.png) */}
+      <div className="rounded-3xl border border-slate-200/90 bg-white p-5 space-y-4 shadow-sm">
+        {/* Header Row */}
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3.5">
+          <div className="flex items-center gap-3">
+            <span className="flex size-10 items-center justify-center rounded-2xl bg-[#352efb] text-white shadow-md shadow-indigo-500/25 shrink-0">
+              <Percent className="size-5" strokeWidth={2.75} />
             </span>
             <div>
-              <h4 className="text-xs font-bold text-slate-900">
+              <h4 className="text-sm sm:text-base font-extrabold text-slate-900 tracking-tight">
                 GST / Tax Split by Percentage
               </h4>
-              <p className="text-[11px] text-slate-500 font-normal">
+              <p className="text-xs text-slate-500 font-normal mt-0.5">
                 Assign how GST should be split among participants.
               </p>
             </div>
           </div>
-          <label className="flex items-center gap-1.5 cursor-pointer text-xs font-semibold text-slate-800">
-            <Checkbox
-              checked={applyTax}
-              onCheckedChange={(checked) => setApplyTax(!!checked)}
-            />
-            <span>Apply GST to Bill</span>
-          </label>
+
+          <div
+            onClick={() => setApplyTax(!applyTax)}
+            className="flex items-center gap-2.5 rounded-2xl bg-[#F0F3FE] px-3.5 py-2 border border-indigo-100/60 cursor-pointer select-none transition-all hover:bg-indigo-50/80 active:scale-98 shadow-2xs"
+            role="checkbox"
+            aria-checked={applyTax}
+            tabIndex={0}
+            onKeyDown={(e) => {
+              if (e.key === ' ' || e.key === 'Enter') {
+                e.preventDefault()
+                setApplyTax(!applyTax)
+              }
+            }}
+          >
+            <div
+              className={cn(
+                'size-5 rounded-lg flex items-center justify-center transition-all',
+                applyTax
+                  ? 'bg-[#09090B] text-white shadow-xs'
+                  : 'border-2 border-slate-300 bg-white'
+              )}
+            >
+              {applyTax && <Check className="size-3.5 text-white stroke-[3.2]" />}
+            </div>
+            <span className="text-xs font-bold text-slate-900 select-none">
+              Apply GST to Bill
+            </span>
+          </div>
         </div>
 
         {applyTax ? (
-          <div className="space-y-3">
-            {/* Total GST Input & Split Mode Toolbar */}
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-slate-50/80 border border-slate-200/70 p-2.5">
-              <div className="flex items-center gap-2">
-                <label className="text-xs font-semibold text-slate-700 whitespace-nowrap">
-                  Total GST Amount:
-                </label>
-                <div className="relative flex items-center">
-                  <span className="absolute left-2.5 text-xs font-bold text-slate-500">₹</span>
-                  <Input
+          <div className="space-y-4">
+            {/* Toolbar Strip: Total GST Amount + Split Modes */}
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-[#F0F3FE] p-2.5 px-3 border border-indigo-100/60 shadow-2xs">
+              <div className="flex items-center gap-2.5">
+                <span className="text-xs font-bold text-slate-700 whitespace-nowrap">
+                  Total GST Amount
+                </span>
+                <div className="relative flex items-center bg-white rounded-xl border border-slate-200/90 shadow-2xs px-3 py-1.5">
+                  <span className="text-xs font-bold text-slate-500 mr-2 select-none">₹</span>
+                  <input
                     type="text"
                     inputMode="decimal"
                     value={customGstRupees.toFixed(2)}
                     onFocus={(e) => e.target.select()}
-                    onChange={(e) => setCustomGstRupees(parseFloat(e.target.value.replace(/[^0-9.]/g, '')) || 0)}
-                    className="h-8 w-24 pl-6 text-right font-mono text-xs font-bold text-slate-900 bg-white border-slate-200"
+                    onChange={(e) =>
+                      setCustomGstRupees(
+                        parseFloat(e.target.value.replace(/[^0-9.]/g, '')) || 0
+                      )
+                    }
+                    className="w-20 bg-transparent text-right font-black text-xs sm:text-sm font-mono tracking-tight text-slate-900 outline-none p-0"
                   />
                 </div>
+                <div className="hidden sm:block h-6 w-px bg-slate-300/60 mx-1" />
               </div>
 
               {dialogPeople.length > 0 && (
-                <div className="flex items-center gap-1">
+                <div className="flex items-center gap-2">
                   <button
                     type="button"
                     onClick={handleProportionalGstSplit}
                     className={cn(
-                      'rounded-lg px-3 py-1.5 text-xs font-bold transition-all cursor-pointer',
+                      'flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold transition-all cursor-pointer shadow-2xs',
                       gstSplitMode === 'proportional'
-                        ? 'bg-indigo-600 text-white shadow-xs'
-                        : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
+                        ? 'bg-[#352efb] text-white shadow-md shadow-indigo-500/25 ring-1 ring-indigo-600'
+                        : 'bg-white border border-slate-200/90 text-slate-700 hover:bg-slate-50'
                     )}
                   >
-                    Proportional to Spend (Default)
+                    <PieChart className="size-3.5" />
+                    <span>Proportional to Spend (Default)</span>
                   </button>
                   <button
                     type="button"
                     onClick={handleEqualGstSplit}
                     className={cn(
-                      'rounded-lg px-3 py-1.5 text-xs font-semibold transition-all cursor-pointer',
+                      'flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition-all cursor-pointer shadow-2xs',
                       gstSplitMode === 'equal'
-                        ? 'bg-indigo-600 text-white shadow-xs'
-                        : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
+                        ? 'bg-[#352efb] text-white shadow-md shadow-indigo-500/25 ring-1 ring-indigo-600'
+                        : 'bg-white border border-slate-200/90 text-slate-700 hover:bg-slate-50'
                     )}
                   >
-                    Equal %
+                    <svg
+                      className="size-3.5"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2.5"
+                      strokeLinecap="round"
+                    >
+                      <circle cx="12" cy="12" r="9.5" />
+                      <line x1="8" y1="9.5" x2="16" y2="9.5" />
+                      <line x1="8" y1="14.5" x2="16" y2="14.5" />
+                    </svg>
+                    <span>Equal %</span>
                   </button>
                   <button
                     type="button"
                     onClick={handleCustomGstSplit}
                     className={cn(
-                      'rounded-lg px-3 py-1.5 text-xs font-semibold transition-all cursor-pointer',
+                      'flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition-all cursor-pointer shadow-2xs',
                       gstSplitMode === 'custom'
-                        ? 'bg-indigo-600 text-white shadow-xs'
-                        : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
+                        ? 'bg-[#352efb] text-white shadow-md shadow-indigo-500/25 ring-1 ring-indigo-600'
+                        : 'bg-white border border-slate-200/90 text-slate-700 hover:bg-slate-50'
                     )}
                   >
-                    Custom %
+                    <SlidersHorizontal className="size-3.5" />
+                    <span>Custom %</span>
                   </button>
                 </div>
               )}
             </div>
 
-            {/* Per-person GST percentage distribution */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-2.5">
+            {/* Per-person GST percentage distribution cards */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3">
               {dialogPeople.map((person) => {
                 const percent = personGstShares[person.id] ?? 0
                 const personGstRupees = (customGstRupees * percent) / 100
@@ -300,38 +346,31 @@ export function VisionGstSection({
                 return (
                   <div
                     key={person.id}
-                    className="rounded-xl border border-slate-200 bg-white p-2.5 shadow-2xs space-y-1.5"
+                    className="rounded-2xl border border-[#DCE4EE] bg-white p-3.5 shadow-2xs space-y-3 transition-all hover:border-slate-300"
                   >
-                    <div className="flex items-center gap-2 min-w-0">
-                      <PersonAvatar name={person.name} photo={person.photo} size="xs" />
-                      <span className="truncate font-bold text-xs text-slate-900">{person.name}</span>
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <PersonAvatar name={person.name} photo={person.photo} size="sm" />
+                      <span className="truncate font-extrabold text-xs text-slate-900 tracking-wide uppercase">
+                        {person.name}
+                      </span>
                     </div>
 
-                    <div className="flex items-center justify-between gap-1 pt-1 border-t border-slate-100">
-                      <div className="relative flex items-center">
-                        <Input
-                          type="number"
-                          step="0.1"
-                          min={0}
-                          max={100}
-                          value={percent}
-                          onFocus={(e) => e.target.select()}
-                          onChange={(e) => {
-                            const raw = e.target.value
-                            const val = raw === '' ? 0 : Math.max(0, Math.min(100, parseFloat(raw) || 0))
-                            setPersonGstShares((prev) => ({ ...prev, [person.id]: val }))
-                            setGstSplitMode('custom')
-                          }}
-                          className="h-7 w-14 pr-3.5 text-right text-xs font-mono font-bold bg-white border-slate-200"
-                        />
-                        <span className="absolute right-1 text-[10px] text-slate-400 pointer-events-none">%</span>
-                      </div>
-                      <div className="text-right">
-                        <span className="font-bold tabular-nums text-slate-900 font-mono text-xs block">
-                          ₹{personGstRupees.toFixed(2)}
-                        </span>
-                        <span className="text-[9px] text-slate-400 block font-normal">
+                    <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100">
+                      <PastelPercentStepper
+                        value={percent}
+                        variant="pastel-violet"
+                        onChange={(val) => {
+                          setPersonGstShares((prev) => ({ ...prev, [person.id]: val }))
+                          setGstSplitMode('custom')
+                        }}
+                      />
+                      <div className="h-7 w-px bg-slate-200/80 mx-1 shrink-0" />
+                      <div className="text-right shrink-0">
+                        <span className="text-[10px] text-slate-400 font-bold uppercase tracking-wider block">
                           GST Share
+                        </span>
+                        <span className="font-extrabold tabular-nums text-slate-900 font-mono text-sm block tracking-tight">
+                          ₹ {personGstRupees.toFixed(2)}
                         </span>
                       </div>
                     </div>
@@ -340,12 +379,28 @@ export function VisionGstSection({
               })}
             </div>
 
-            {/* Validation & Balance Info */}
-            <div className="flex items-center justify-end gap-1.5 pt-1 text-xs">
-              <span className={cn('font-bold flex items-center gap-1', Math.round(totalGstPercent * 10) === 1000 ? 'text-emerald-600' : 'text-rose-600')}>
-                <CheckCircle2 className="size-3.5" />
-                {totalGstPercent.toFixed(1)}% · {Math.round(totalGstPercent * 10) === 1000 ? 'Balanced' : 'Unbalanced'}
-              </span>
+            {/* Bottom Summary Strip (Participant count + Balanced / Unbalanced Pill) */}
+            <div className="flex items-center justify-between gap-3 rounded-2xl bg-[#F0F3FE] px-4 py-2.5 border border-indigo-100/60 shadow-2xs">
+              <div className="flex items-center gap-2 text-xs font-bold text-[#352efb]">
+                <Users className="size-4 text-[#352efb]" />
+                <span className="text-slate-800">
+                  {dialogPeople.length} Participant{dialogPeople.length > 1 ? 's' : ''}
+                </span>
+              </div>
+
+              <div>
+                {Math.round(totalGstPercent * 10) === 1000 ? (
+                  <div className="flex items-center gap-1.5 rounded-full bg-[#D1FAE5] px-3.5 py-1 text-xs font-extrabold text-[#065F46] border border-emerald-300/80 shadow-2xs">
+                    <CheckCircle2 className="size-4 text-[#059669]" />
+                    <span>{totalGstPercent.toFixed(1)}% · Balanced</span>
+                  </div>
+                ) : (
+                  <div className="flex items-center gap-1.5 rounded-full bg-rose-50 px-3.5 py-1 text-xs font-extrabold text-rose-700 border border-rose-200 shadow-2xs">
+                    <AlertCircle className="size-4 text-rose-600" />
+                    <span>{totalGstPercent.toFixed(1)}% · Unbalanced</span>
+                  </div>
+                )}
+              </div>
             </div>
           </div>
         ) : null}

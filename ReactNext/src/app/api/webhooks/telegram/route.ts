@@ -1,53 +1,61 @@
 import { NextResponse } from 'next/server'
 import { phoneVerification } from '@/lib/phone-verification/service'
 
-const TELEGRAM_WEBHOOK_SECRET = process.env.TELEGRAM_WEBHOOK_SECRET
+export const dynamic = 'force-dynamic'
 
 /**
  * GET Handler: Telegram Webhook Diagnostic & Health Check.
  */
 export async function GET() {
-  const isBotConfigured = Boolean(process.env.TELEGRAM_BOT_TOKEN)
-  const botUsername =
+  const isBotConfigured = Boolean((process.env.TELEGRAM_BOT_TOKEN || '').trim())
+  const rawBotUsername =
     process.env.TELEGRAM_BOT_USERNAME ||
     process.env.NEXT_PUBLIC_TELEGRAM_BOT_USERNAME ||
-    'SplitAppVerifyBot'
+    'SplitLedgerVerifyBot'
+  const botUsername = rawBotUsername.replace(/^@/, '').trim()
 
   return NextResponse.json({
     status: 'ok',
-    service: 'SplitApp Telegram Contact Verification Webhook',
+    service: 'SplitLedger Telegram Contact Verification Webhook',
     botConfigured: isBotConfigured,
     botUsername,
+    simulatorDisabled: true,
     timestamp: new Date().toISOString(),
   })
 }
 
 /**
- * POST Handler: Processes incoming Telegram Webhook updates & Test Simulations.
+ * POST Handler: Processes incoming genuine Telegram Bot API Webhook updates ONLY.
+ * All verification simulators are permanently disabled.
  */
 export async function POST(request: Request) {
   try {
-    // 1. Verify Secret Token Header if configured
-    if (TELEGRAM_WEBHOOK_SECRET) {
+    const body = await request.json().catch(() => ({}))
+
+    // 1. Permanently block any simulated verification requests
+    if (body?.simulate === true) {
+      return NextResponse.json(
+        { ok: false, error: 'Verification simulator is permanently disabled. Use real Telegram verification.' },
+        { status: 403 }
+      )
+    }
+
+    // 2. Verify Secret Token Header (enforced in production)
+    const webhookSecret = (process.env.TELEGRAM_WEBHOOK_SECRET || '').trim()
+    if (process.env.NODE_ENV === 'production' && !webhookSecret) {
+      return NextResponse.json(
+        { ok: false, error: 'Webhook secret not configured on server' },
+        { status: 503 }
+      )
+    }
+    if (webhookSecret) {
       const secretHeader = request.headers.get('x-telegram-bot-api-secret-token')
-      if (secretHeader !== TELEGRAM_WEBHOOK_SECRET) {
+      if (secretHeader !== webhookSecret) {
         return NextResponse.json(
           { ok: false, error: 'Unauthorized secret token' },
           { status: 401 }
         )
       }
-    }
-
-    const body = await request.json().catch(() => ({}))
-
-    // 2. Simulator mode for testing without real Telegram webhook
-    if (body.simulate === true && body.challengeId) {
-      const simResult = await phoneVerification.simulateTelegramContact({
-        challengeId: body.challengeId,
-        actualPhone: body.actualPhone,
-        simulateMismatch: Boolean(body.simulateMismatch),
-      })
-      return NextResponse.json({ ok: simResult.success, ...simResult })
     }
 
     // 3. Process live Telegram update

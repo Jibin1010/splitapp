@@ -89,7 +89,7 @@ export function getTelegramLinks(
   telegramUrl?: string | null,
   telegramAppUrl?: string | null
 ): TelegramLinks {
-  let botUsername = 'SplitAppVerifyBot'
+  let botUsername = 'SplitLedgerVerifyBot'
   let startParam = ''
 
   if (telegramAppUrl) {
@@ -99,7 +99,7 @@ export function getTelegramLinks(
     if (startMatch) startParam = startMatch[1]
   }
 
-  if ((!startParam || botUsername === 'SplitAppVerifyBot') && telegramUrl) {
+  if ((!startParam || botUsername === 'SplitLedgerVerifyBot') && telegramUrl) {
     try {
       const parsed = new URL(telegramUrl)
       const pathPart = parsed.pathname.replace(/^\//, '')

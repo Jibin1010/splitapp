@@ -15,7 +15,7 @@ class RevenueWeekChart extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SizedBox(
-      height: 70,
+      height: 62 + MediaQuery.textScalerOf(context).scale(14),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         crossAxisAlignment: CrossAxisAlignment.end,
@@ -39,7 +39,8 @@ class RevenueWeekChart extends StatelessWidget {
                     border: isSelected
                         ? Border.all(
                             color: Colors.white.withValues(alpha: 0.6),
-                            width: 1.5)
+                            width: 1.5,
+                          )
                         : null,
                   ),
                 ),
@@ -51,8 +52,7 @@ class RevenueWeekChart extends StatelessWidget {
                         ? Colors.black
                         : Colors.white.withValues(alpha: 0.8),
                     fontSize: 10,
-                    fontWeight:
-                        isSelected ? FontWeight.w900 : FontWeight.w600,
+                    fontWeight: isSelected ? FontWeight.w900 : FontWeight.w600,
                   ),
                 ),
               ],

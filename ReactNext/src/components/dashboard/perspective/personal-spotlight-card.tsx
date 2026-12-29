@@ -8,6 +8,7 @@ import {
   Users,
 } from 'lucide-react'
 import { useBillStore } from '@/lib/store'
+import { getStoredUser } from '@/lib/auth'
 import { PersonAvatar } from '@/components/ui/person-avatar'
 import { SpotlightMetricsCards } from './spotlight-metrics-cards'
 import { SpotlightSettlementFlow } from './spotlight-settlement-flow'
@@ -15,6 +16,14 @@ import { SpotlightSettlementFlow } from './spotlight-settlement-flow'
 export function PersonalSpotlightCard({ onOpenSwitcher }: { onOpenSwitcher: () => void }) {
   const { state, preview, activePerson } = useBillStore()
   const bill = state.bill
+  const [isAuthed, setIsAuthed] = React.useState(false)
+
+  React.useEffect(() => {
+    const sync = () => setIsAuthed(Boolean(getStoredUser()))
+    sync()
+    window.addEventListener('splitledger:user-updated', sync)
+    return () => window.removeEventListener('splitledger:user-updated', sync)
+  }, [])
 
   if (!activePerson) return null
 
@@ -92,15 +101,17 @@ export function PersonalSpotlightCard({ onOpenSwitcher }: { onOpenSwitcher: () =
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={onOpenSwitcher}
-          className="inline-flex items-center gap-2 rounded-full border border-slate-200/90 bg-white/95 px-4 py-2 text-xs font-semibold text-slate-700 shadow-xs hover:bg-white hover:text-slate-900 transition-all cursor-pointer"
-        >
-          <Users className="size-3.5 text-[#64748B]" />
-          <span>Switch Profile</span>
-          <ChevronDown className="size-3.5 text-[#94A3B8]" />
-        </button>
+        {!isAuthed && (
+          <button
+            type="button"
+            onClick={onOpenSwitcher}
+            className="inline-flex items-center gap-2 rounded-full border border-slate-200/90 bg-white/95 px-4 py-2 text-xs font-semibold text-slate-700 shadow-xs hover:bg-white hover:text-slate-900 transition-all cursor-pointer"
+          >
+            <Users className="size-3.5 text-[#64748B]" />
+            <span>Switch Profile</span>
+            <ChevronDown className="size-3.5 text-[#94A3B8]" />
+          </button>
+        )}
       </div>
 
       <SpotlightMetricsCards

@@ -1,12 +1,13 @@
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
+import '../../receipt_art.dart';
 import '../../../theme/app_theme.dart';
 
 class VisionUploadArea extends StatelessWidget {
   final Uint8List? imageRawBytes;
   final String imageName;
-  final VoidCallback onPickImage;
-  final VoidCallback onClearImage;
+  final VoidCallback? onPickImage;
+  final VoidCallback? onClearImage;
 
   const VisionUploadArea({
     super.key,
@@ -28,14 +29,21 @@ class VisionUploadArea extends StatelessWidget {
           decoration: BoxDecoration(
             color: AppColors.surfaceElevated.withValues(alpha: 0.3),
             borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: AppColors.border, style: BorderStyle.solid),
+            border: Border.all(
+              color: AppColors.border,
+              style: BorderStyle.solid,
+            ),
           ),
           child: const Column(
             children: [
-              Icon(Icons.cloud_upload_outlined, size: 40, color: AppColors.primaryLight),
+              CustomPaint(
+                size: Size(104, 76),
+                painter: BistroPrint(2, Color(0xffff9977)),
+              ),
               SizedBox(height: 8),
               Text(
-                'Click to select or upload bill receipt image',
+                'Choose a receipt photo',
+                textAlign: TextAlign.center,
                 style: TextStyle(
                   fontSize: 13,
                   fontWeight: FontWeight.w600,
@@ -44,7 +52,8 @@ class VisionUploadArea extends StatelessWidget {
               ),
               SizedBox(height: 4),
               Text(
-                'Supports PNG, JPG, JPEG, WEBP photos of any receipt or invoice',
+                'PNG, JPEG or WebP',
+                textAlign: TextAlign.center,
                 style: TextStyle(fontSize: 11, color: AppColors.textMuted),
               ),
             ],
@@ -60,46 +69,44 @@ class VisionUploadArea extends StatelessWidget {
         borderRadius: BorderRadius.circular(8),
         border: Border.all(color: AppColors.border),
       ),
-      child: Row(
+      child: Column(
         children: [
           ClipRRect(
-            borderRadius: BorderRadius.circular(6),
-            child: Image.memory(
-              imageRawBytes!,
-              width: 54,
-              height: 54,
-              fit: BoxFit.cover,
+            borderRadius: BorderRadius.circular(10),
+            child: SizedBox(
+              height: 190,
+              width: double.infinity,
+              child: InteractiveViewer(
+                key: ObjectKey(imageRawBytes),
+                maxScale: 5,
+                child: Image.memory(
+                  imageRawBytes!,
+                  fit: BoxFit.contain,
+                  semanticLabel: 'Receipt preview',
+                ),
+              ),
             ),
           ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  imageName.isEmpty ? 'Uploaded receipt' : imageName,
-                  style: const TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    color: AppColors.textPrimary,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                const Text(
-                  'Ready for OCR & product extraction',
-                  style: TextStyle(fontSize: 11, color: AppColors.textMuted),
-                ),
-              ],
-            ),
+          const SizedBox(height: 8),
+          Text(
+            imageName.isEmpty ? 'Receipt preview' : imageName,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(color: AppColors.textPrimary),
           ),
-          OutlinedButton(
-            onPressed: onPickImage,
-            child: const Text('Change', style: TextStyle(fontSize: 11)),
-          ),
-          const SizedBox(width: 6),
-          IconButton(
-            icon: const Icon(Icons.close_rounded, size: 18),
-            onPressed: onClearImage,
+          Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              OutlinedButton.icon(
+                onPressed: onPickImage,
+                icon: const Icon(Icons.swap_horiz_rounded),
+                label: const Text('Change'),
+              ),
+              IconButton(
+                tooltip: 'Remove receipt',
+                onPressed: onClearImage,
+                icon: const Icon(Icons.close_rounded),
+              ),
+            ],
           ),
         ],
       ),

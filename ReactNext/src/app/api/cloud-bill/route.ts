@@ -1,12 +1,14 @@
 import { NextResponse } from 'next/server'
 import { verifyCloudSession, pool } from '@/lib/supabase/db'
 import { decryptPII } from '@/lib/crypto/pii-crypto'
+import { pickBestDisplayName, formatNameFromEmail } from '@/lib/auth-validation'
 import {
   getActiveBillForUser,
   saveActiveBillForUser,
   resetActiveBillForUser,
   getUserBills,
   getBillByIdForUser,
+  deleteBillForUser,
 } from '@/lib/cloud-bill/bill-repository'
 import { parseBillPayload } from '@/lib/validation'
 
@@ -19,6 +21,7 @@ async function authenticateRequest(request: Request) {
   const authHeader = request.headers.get('authorization')
   const cookieHeader = request.headers.get('cookie') || ''
   const xIdentity = request.headers.get('x-identity-id')
+  const hasCookieHint = cookieHeader.includes('cloud_session_active=1')
 
   let token: string | null = null
   if (authHeader?.startsWith('Bearer ')) {
@@ -41,16 +44,27 @@ async function authenticateRequest(request: Request) {
       const client = await pool.connect()
       try {
         const res = await client.query(
-          `SELECT i.id, p.display_name, p.avatar_url 
+          `SELECT i.id, p.display_name, COALESCE(p.avatar_url, up.avatar_url) AS avatar_url,
+                  up.full_name, up.primary_email, u.email AS auth_email,
+                  u.raw_user_meta_data->>'name' AS meta_name
            FROM public.app_identities i
            LEFT JOIN public.identity_profiles p ON p.identity_id = i.id
+           LEFT JOIN public.profiles up ON up.id = i.id
+           LEFT JOIN auth.users u ON u.id = i.id
            WHERE i.id = $1 AND i.is_active = true 
            LIMIT 1;`,
           [xIdentity]
         )
         if (res.rows.length > 0) {
           const row = res.rows[0]
-          const displayName = row.display_name ? decryptPII(row.display_name) : 'You'
+          const resolvedEmail = row.primary_email || row.auth_email || ''
+          const displayName =
+            pickBestDisplayName(
+              row.display_name ? decryptPII(row.display_name) : null,
+              row.full_name,
+              row.meta_name,
+              formatNameFromEmail(resolvedEmail)
+            ) || 'You'
           return {
             authenticated: true as const,
             session: {
@@ -66,7 +80,30 @@ async function authenticateRequest(request: Request) {
     } catch {}
   }
 
-  return { authenticated: false as const, error: 'Unauthorized: No active session' }
+  const sessionExpired = Boolean(token || hasCookieHint || xIdentity)
+  return {
+    authenticated: false as const,
+    sessionExpired,
+    error: sessionExpired
+      ? 'Session expired. Please log in again.'
+      : 'Unauthorized: No active session',
+  }
+}
+
+function buildUnauthorizedBillResponse(auth: { sessionExpired?: boolean; error: string }) {
+  const res = NextResponse.json(
+    {
+      ok: false,
+      ...(auth.sessionExpired ? { sessionExpired: true, code: 'SESSION_EXPIRED' } : {}),
+      error: auth.error,
+    },
+    { status: 401 }
+  )
+  if (auth.sessionExpired) {
+    res.cookies.delete('cloud_session')
+    res.cookies.delete('cloud_session_active')
+  }
+  return res
 }
 
 /**
@@ -78,7 +115,7 @@ export async function GET(request: Request) {
   try {
     const auth = await authenticateRequest(request)
     if (!auth.authenticated) {
-      return NextResponse.json({ ok: false, error: auth.error }, { status: 401 })
+      return buildUnauthorizedBillResponse(auth)
     }
 
     const { searchParams } = new URL(request.url)
@@ -145,7 +182,7 @@ export async function POST(request: Request) {
   try {
     const auth = await authenticateRequest(request)
     if (!auth.authenticated) {
-      return NextResponse.json({ ok: false, error: auth.error }, { status: 401 })
+      return buildUnauthorizedBillResponse(auth)
     }
 
     const body = await request.json().catch(() => ({}))
@@ -170,7 +207,7 @@ export async function POST(request: Request) {
     const result = await saveActiveBillForUser(auth.session.identityId, parsed.bill)
     if (!result.success) {
       return NextResponse.json(
-        { ok: false, error: result.error || 'Permission denied' },
+        { ok: false, deleted: Boolean(result.deleted), error: result.error || 'Permission denied' },
         { status: result.status || 403 }
       )
     }
@@ -193,13 +230,57 @@ export async function POST(request: Request) {
 
 /**
  * DELETE /api/cloud-bill
- * Clears the active bill and resets to an isolated clean bill.
+ * - With ?billId=<id> (or JSON body { billId }): permanently deletes that bill,
+ *   all splits/details, and any Google Drive vault receipt image for everyone in the group.
+ * - Without billId: clears the active bill and resets to an isolated clean bill.
  */
 export async function DELETE(request: Request) {
   try {
     const auth = await authenticateRequest(request)
     if (!auth.authenticated) {
-      return NextResponse.json({ ok: false, error: auth.error }, { status: 401 })
+      return buildUnauthorizedBillResponse(auth)
+    }
+
+    const { searchParams } = new URL(request.url)
+    let billId = searchParams.get('billId')
+    let googleAccessToken: string | undefined
+
+    const body = await request.json().catch(() => null)
+    if (body && typeof body === 'object') {
+      if (!billId && typeof body.billId === 'string') {
+        billId = body.billId
+      }
+      if (typeof body.googleAccessToken === 'string') {
+        googleAccessToken = body.googleAccessToken
+      }
+    }
+
+    if (billId) {
+      const delRes = await deleteBillForUser(
+        auth.session.identityId,
+        billId,
+        {
+          name: auth.session.displayName || 'You',
+          avatarUrl: auth.session.avatarUrl,
+        },
+        { googleAccessToken }
+      )
+
+      if (!delRes.success) {
+        return NextResponse.json(
+          { ok: false, error: delRes.error },
+          { status: delRes.status }
+        )
+      }
+
+      return NextResponse.json({
+        ok: true,
+        success: true,
+        identityId: auth.session.identityId,
+        deletedBillId: delRes.deletedBillId,
+        deletedDriveFileIds: delRes.deletedDriveFileIds,
+        deletedFolderIds: delRes.deletedFolderIds,
+      })
     }
 
     const bill = await resetActiveBillForUser(auth.session.identityId, {
@@ -216,7 +297,7 @@ export async function DELETE(request: Request) {
   } catch (error: any) {
     console.error('DELETE /api/cloud-bill error:', error)
     return NextResponse.json(
-      { ok: false, error: error?.message || 'Failed to reset bill' },
+      { ok: false, error: error?.message || 'Failed to delete bill' },
       { status: 500 }
     )
   }

@@ -1,6 +1,4 @@
 import 'package:flutter/material.dart';
-import '../../core/id.dart';
-import '../../models/split_types.dart';
 import '../../state/bill_state.dart';
 import '../../theme/app_theme.dart';
 
@@ -9,9 +7,12 @@ void showQuickActionsSheet({
   required BillState state,
   required VoidCallback onOpenVision,
   required ValueChanged<int> onSwitchTab,
+  VoidCallback? onPeople,
 }) {
   showModalBottomSheet(
     context: context,
+    useSafeArea: true,
+    isScrollControlled: true,
     backgroundColor: AppColors.surface,
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
@@ -41,14 +42,19 @@ void showQuickActionsSheet({
                   color: AppColors.coral.withValues(alpha: 0.15),
                   borderRadius: BorderRadius.circular(12),
                 ),
-                child: const Icon(Icons.camera_alt_rounded,
-                    color: AppColors.coral),
+                child: const Icon(
+                  Icons.camera_alt_rounded,
+                  color: AppColors.coral,
+                ),
               ),
-              title: const Text('Scan Bill / Receipt with AI Vision',
-                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
-              subtitle: const Text('Extract exact items, quantities & tax',
-                  style:
-                      TextStyle(fontSize: 11, color: AppColors.textSecondary)),
+              title: const Text(
+                'Scan a receipt',
+                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+              ),
+              subtitle: const Text(
+                'Extract exact items, quantities & tax',
+                style: TextStyle(fontSize: 11, color: AppColors.textSecondary),
+              ),
               onTap: () {
                 Navigator.of(ctx).pop();
                 onOpenVision();
@@ -62,28 +68,22 @@ void showQuickActionsSheet({
                   color: AppColors.electricIris.withValues(alpha: 0.15),
                   borderRadius: BorderRadius.circular(12),
                 ),
-                child: const Icon(Icons.add_shopping_cart_rounded,
-                    color: AppColors.electricIris),
+                child: const Icon(
+                  Icons.add_shopping_cart_rounded,
+                  color: AppColors.electricIris,
+                ),
               ),
-              title: const Text('Add Product Item',
-                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
-              subtitle: const Text('Enter name, quantity and price',
-                  style:
-                      TextStyle(fontSize: 11, color: AppColors.textSecondary)),
+              title: const Text(
+                'Add an item',
+                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+              ),
+              subtitle: const Text(
+                'Enter name, quantity and price',
+                style: TextStyle(fontSize: 11, color: AppColors.textSecondary),
+              ),
               onTap: () {
                 Navigator.of(ctx).pop();
                 onSwitchTab(2);
-                state.addItem(
-                  ProductItem(
-                    id: newId('item'),
-                    name: 'New Item',
-                    quantity: 1,
-                    unitPrice: 15000,
-                    allocation: Allocation.equal(
-                      state.bill.people.map((p) => p.id).toList(),
-                    ),
-                  ),
-                );
               },
             ),
             ListTile(
@@ -94,19 +94,23 @@ void showQuickActionsSheet({
                   color: AppColors.honeyYellow.withValues(alpha: 0.15),
                   borderRadius: BorderRadius.circular(12),
                 ),
-                child: const Icon(Icons.person_add_rounded,
-                    color: AppColors.honeyYellow),
+                child: const Icon(
+                  Icons.person_add_rounded,
+                  color: AppColors.honeyYellow,
+                ),
               ),
-              title: const Text('Add Participant / Head Payer',
-                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
-              subtitle: const Text('Include a friend or front payer',
-                  style:
-                      TextStyle(fontSize: 11, color: AppColors.textSecondary)),
+              title: const Text(
+                'Add a person or payer',
+                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+              ),
+              subtitle: const Text(
+                'Include a friend or front payer',
+                style: TextStyle(fontSize: 11, color: AppColors.textSecondary),
+              ),
               onTap: () {
                 Navigator.of(ctx).pop();
                 onSwitchTab(2);
-                state.addPerson(
-                    'Participant ${state.bill.people.length + 1}');
+                onPeople?.call();
               },
             ),
             ListTile(
@@ -117,22 +121,27 @@ void showQuickActionsSheet({
                   color: AppColors.mintSage.withValues(alpha: 0.15),
                   borderRadius: BorderRadius.circular(12),
                 ),
-                child: const Icon(Icons.auto_fix_high_rounded,
-                    color: AppColors.mintSage),
+                child: const Icon(
+                  Icons.auto_fix_high_rounded,
+                  color: AppColors.mintSage,
+                ),
               ),
-              title: const Text('Auto-Balance Head Payers',
-                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+              title: const Text(
+                'Auto-Balance Head Payers',
+                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+              ),
               subtitle: const Text(
-                  'Automatically reconcile paid amounts with total bill',
-                  style:
-                      TextStyle(fontSize: 11, color: AppColors.textSecondary)),
+                'Automatically reconcile paid amounts with total bill',
+                style: TextStyle(fontSize: 11, color: AppColors.textSecondary),
+              ),
               onTap: () {
                 Navigator.of(ctx).pop();
                 state.autoBalanceToFirstPerson();
                 ScaffoldMessenger.of(context).showSnackBar(
                   const SnackBar(
-                      content: Text('Head payers balanced successfully!'),
-                      backgroundColor: AppColors.mintSage),
+                    content: Text('Head payers balanced successfully!'),
+                    backgroundColor: AppColors.mintSage,
+                  ),
                 );
               },
             ),

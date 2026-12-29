@@ -14,74 +14,35 @@ class VisionModelSelector extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(10),
-      decoration: BoxDecoration(
-        color: AppColors.surfaceElevated,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: AppColors.border),
+    return ExpansionTile(
+      tilePadding: EdgeInsets.zero,
+      title: const Text(
+        'Recognition model',
+        style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text(
-            'VISION MODEL',
-            style: TextStyle(
-              fontSize: 10,
-              fontWeight: FontWeight.bold,
-              letterSpacing: 0.5,
-              color: AppColors.textMuted,
+      subtitle: Text(
+        availableVisionModels
+                .where((model) => model.id == selectedModel)
+                .firstOrNull
+                ?.name ??
+            selectedModel,
+        style: const TextStyle(color: AppColors.primaryLight, fontSize: 12),
+      ),
+      children: [
+        for (final model in availableVisionModels)
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            title: Text(model.name),
+            subtitle: Text(model.badge),
+            trailing: Icon(
+              selectedModel == model.id
+                  ? Icons.check_circle
+                  : Icons.circle_outlined,
+              color: AppColors.primaryLight,
             ),
+            onTap: () => onSelectModel(model.id),
           ),
-          const SizedBox(height: 6),
-          Wrap(
-            spacing: 8,
-            runSpacing: 6,
-            children: availableVisionModels.map((m) {
-              final isSelected = selectedModel == m.id;
-              return InkWell(
-                onTap: () => onSelectModel(m.id),
-                borderRadius: BorderRadius.circular(6),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                  decoration: BoxDecoration(
-                    color: isSelected ? AppColors.primarySubtle : AppColors.surface,
-                    borderRadius: BorderRadius.circular(6),
-                    border: Border.all(
-                      color: isSelected ? AppColors.primary : AppColors.border,
-                      width: isSelected ? 1.5 : 1,
-                    ),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        Icons.bolt_rounded,
-                        size: 14,
-                        color: isSelected ? AppColors.primaryLight : AppColors.textMuted,
-                      ),
-                      const SizedBox(width: 4),
-                      Text(
-                        m.name,
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: isSelected ? FontWeight.w600 : FontWeight.normal,
-                          color: isSelected ? AppColors.primaryLight : AppColors.textPrimary,
-                        ),
-                      ),
-                      const SizedBox(width: 4),
-                      Text(
-                        '(${m.badge})',
-                        style: const TextStyle(fontSize: 10, color: AppColors.textMuted),
-                      ),
-                    ],
-                  ),
-                ),
-              );
-            }).toList(),
-          ),
-        ],
-      ),
+      ],
     );
   }
 }
@@ -119,9 +80,14 @@ class VisionPromptSelector extends StatelessWidget {
               onTap: () => onSelectPromptId(p.id),
               borderRadius: BorderRadius.circular(6),
               child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 6,
+                ),
                 decoration: BoxDecoration(
-                  color: isSelected ? AppColors.primarySubtle : AppColors.surfaceElevated,
+                  color: isSelected
+                      ? AppColors.primarySubtle
+                      : AppColors.surfaceElevated,
                   borderRadius: BorderRadius.circular(6),
                   border: Border.all(
                     color: isSelected ? AppColors.primary : AppColors.border,
@@ -132,8 +98,12 @@ class VisionPromptSelector extends StatelessWidget {
                   p.label,
                   style: TextStyle(
                     fontSize: 11,
-                    fontWeight: isSelected ? FontWeight.w600 : FontWeight.normal,
-                    color: isSelected ? AppColors.primaryLight : AppColors.textSecondary,
+                    fontWeight: isSelected
+                        ? FontWeight.w600
+                        : FontWeight.normal,
+                    color: isSelected
+                        ? AppColors.primaryLight
+                        : AppColors.textSecondary,
                   ),
                 ),
               ),

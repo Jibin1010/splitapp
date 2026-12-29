@@ -7,7 +7,7 @@ import '../../../state/bill_state.dart';
 import '../../../theme/app_theme.dart';
 
 Future<void> exportSettlementCsv(BuildContext context, BillState state) async {
-  final result = state.result ?? state.preview;
+  final result = state.currentResult;
   final csv = buildCsv(state.bill, result);
   final rawName = state.bill.name.isEmpty ? 'shared-bill' : state.bill.name;
   final cleanName = rawName

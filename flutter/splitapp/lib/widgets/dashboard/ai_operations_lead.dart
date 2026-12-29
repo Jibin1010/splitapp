@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../core/money.dart';
 import '../../state/bill_state.dart';
-import '../../theme/app_theme.dart';
+import '../receipt_art.dart';
 import 'ai_chat_components.dart';
 
 export 'ai_chat_components.dart';
@@ -30,213 +30,175 @@ class _AiOperationsLeadWidgetState extends State<AiOperationsLeadWidget> {
   final TextEditingController _promptController = TextEditingController();
   final List<Map<String, String>> _messages = [];
 
+  final _scroll = ScrollController();
+
   @override
-  void initState() {
-    super.initState();
-    _initInitialAiMessage();
+  void dispose() {
+    _promptController.dispose();
+    _scroll.dispose();
+    super.dispose();
   }
 
-  void _initInitialAiMessage() {
+  void _sendUserPrompt(String input) {
+    final question = input.trim();
+    if (question.isEmpty) return;
+    final lower = question.toLowerCase();
     final bill = widget.state.bill;
     final preview = widget.state.preview;
-    final totalPaid = bill.people.fold<int>(0, (sum, p) => sum + p.paidAmount);
-    final isBalanced = totalPaid == preview.billTotal && preview.billTotal > 0;
-
-    final venueName = bill.vendor ?? bill.name.ifEmpty('The Daily Grind');
-    final totalFmt = formatMoney(preview.billTotal, bill.currency);
-
-    String statusMsg =
-        'Hi, Hanna, $venueName shows $totalFmt in current bill operations. ';
-    if (isBalanced) {
-      statusMsg +=
-          'All head payers are balanced and settlements are mathematically optimized. Ready for one-click audit.';
-    } else {
-      final diff = (preview.billTotal - totalPaid).abs();
-      statusMsg +=
-          'Two flags need attention: Head payer balance has a difference of ${formatMoney(diff, bill.currency)}. Let\'s initiate the optimization strategy.';
+    String money(int value) => formatMoney(value, bill.currency);
+    String answer;
+    if (lower.contains('scan') ||
+        lower.contains('receipt') ||
+        lower.contains('ocr')) {
+      widget.onScanBill();
+      return;
     }
-
-    _messages.add({
-      'role': 'assistant',
-      'text': statusMsg,
-    });
-  }
-
-  void _sendUserPrompt(String text) {
-    final trimmed = text.trim();
-    if (trimmed.isEmpty) return;
-
+    if (lower.contains('summary') || lower.contains('share bill')) {
+      widget.onOpenBreakdown();
+      return;
+    }
+    if (lower.contains('pay') ||
+        lower.contains('balance') ||
+        lower.contains('owe')) {
+      widget.onOpenHeadPayers();
+      return;
+    }
+    if (lower.contains('total')) {
+      answer =
+          'The bill is ${money(preview.billTotal)} for ${bill.items.length} items.';
+    } else if (['split', 'share', 'cost'].any(lower.contains)) {
+      answer = bill.people.isEmpty
+          ? 'Add people in Bill to see their shares.'
+          : bill.people
+                .map(
+                  (person) =>
+                      '${person.name}   ${money(preview.people[person.id]?.share ?? 0)}',
+                )
+                .join('\n');
+    } else {
+      answer =
+          'I can show the total, list shares, open payments or scan a receipt.';
+    }
     setState(() {
-      _messages.add({'role': 'user', 'text': trimmed});
+      _messages.add({'role': 'user', 'text': question});
+      _messages.add({'role': 'assistant', 'text': answer});
       _promptController.clear();
     });
-
-    // Provide immediate contextual AI response
-    Future.delayed(const Duration(milliseconds: 400), () {
-      if (!mounted) return;
-      final bill = widget.state.bill;
-      final preview = widget.state.preview;
-
-      String aiReply;
-      final lower = trimmed.toLowerCase();
-
-      if (lower.contains('split') ||
-          lower.contains('cost') ||
-          lower.contains('share')) {
-        final splitList = bill.people.map((p) {
-          final share = preview.people[p.id]?.share ?? 0;
-          return '• ${p.name}: ${formatMoney(share, bill.currency)}';
-        }).join('\n');
-        aiReply = 'Here is the current split:\n$splitList';
-      } else if (lower.contains('head') ||
-          lower.contains('balance') ||
-          lower.contains('payer')) {
-        widget.state.autoBalanceToFirstPerson();
-        aiReply =
-            'Balanced! Set first person (${bill.people.firstOrNull?.name ?? 'Head Payer'}) to cover remaining amount. All settlement transfers are now 100% verified.';
-      } else if (lower.contains('scan') ||
-          lower.contains('ocr') ||
-          lower.contains('vision')) {
-        aiReply = 'Launching AI Bill Scanner camera...';
-        widget.onScanBill();
-      } else if (lower.contains('whatsapp') || lower.contains('summary')) {
-        widget.onOpenBreakdown();
-        aiReply =
-            'Opening minimal bill breakdown and copied WhatsApp formatted ledger!';
-      } else {
-        aiReply =
-            'Analyzed "$trimmed". Calculations verified with ${bill.people.length} participants and ${bill.items.length} product rows.';
-      }
-
-      setState(() {
-        _messages.add({'role': 'assistant', 'text': aiReply});
-      });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_scroll.hasClients) _scroll.jumpTo(_scroll.position.maxScrollExtent);
     });
   }
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      decoration: BoxDecoration(
-        color: AppColors.background,
-        borderRadius: BorderRadius.circular(28),
-      ),
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+    final total = formatMoney(
+      widget.state.preview.billTotal,
+      widget.state.bill.currency,
+    );
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(14, 0, 14, 6),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // Header: AI Operations Lead & Diagonal Arrow Button
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              const Expanded(
-                child: Row(
-                  children: [
-                    Icon(Icons.smart_toy_rounded,
-                        color: AppColors.electricIris, size: 20),
-                    SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        'AI OPERATIONS LEAD',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 14,
-                          fontWeight: FontWeight.w900,
-                          letterSpacing: 0.8,
+          Expanded(
+            child: ListView(
+              controller: _scroll,
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+              children: [
+                Material(
+                  color: ink,
+                  borderRadius: BorderRadius.circular(24),
+                  child: Padding(
+                    padding: const EdgeInsets.all(20),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(
+                          'RECEIPT   /   SCAN',
+                          style: typewriter.copyWith(
+                            color: const Color(0xffff9977),
+                          ),
                         ),
-                        overflow: TextOverflow.ellipsis,
+                        const SizedBox(height: 18),
+                        const Center(
+                          child: CustomPaint(
+                            size: Size(126, 90),
+                            painter: BistroPrint(2, Color(0xffff9977)),
+                          ),
+                        ),
+                        const Text(
+                          'From photo to split',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            color: paper,
+                            fontFamily: 'LedgerItalic',
+                            fontSize: 27,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        const Text(
+                          'Review the items and prices before adding them to your bill.',
+                          textAlign: TextAlign.center,
+                        ),
+                        const SizedBox(height: 18),
+                        FilledButton.icon(
+                          onPressed: widget.onScanBill,
+                          icon: const Icon(Icons.document_scanner_outlined),
+                          label: const Text('Scan a receipt'),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 20),
+                Text(
+                  'Current bill   /   $total',
+                  style: typewriter.copyWith(letterSpacing: .3, fontSize: 13),
+                ),
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    for (final label in ['Show shares', 'Payments', 'Summary'])
+                      ActionChip(
+                        label: Text(label),
+                        onPressed: () => _sendUserPrompt(label),
                       ),
+                    ActionChip(
+                      label: const Text('Auto-balance'),
+                      onPressed: widget.state.bill.people.isEmpty
+                          ? null
+                          : () {
+                              widget.state.autoBalanceToFirstPerson();
+                              widget.onOpenHeadPayers();
+                            },
                     ),
                   ],
                 ),
-              ),
-              const SizedBox(width: 8),
-              Container(
-                width: 34,
-                height: 34,
-                decoration: BoxDecoration(
-                  color: AppColors.surfaceElevated,
-                  shape: BoxShape.circle,
-                  border: Border.all(color: AppColors.border),
-                ),
-                child: const Center(
-                  child: Icon(Icons.north_east_rounded,
-                      size: 14, color: Colors.white),
-                ),
-              ),
-            ],
-          ),
-
-          const SizedBox(height: 14),
-
-          // Messages List
-          Expanded(
-            child: ListView.separated(
-              itemCount: _messages.length,
-              separatorBuilder: (context, index) => const SizedBox(height: 12),
-              itemBuilder: (context, index) =>
-                  AiMessageItem(message: _messages[index]),
-            ),
-          ),
-
-          const SizedBox(height: 10),
-
-          // Interactive Quick Action Suggestion Chips
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
-                AiQuickChip(
-                  icon: '💬',
-                  label: 'Show split cost',
-                  color: AppColors.iceCyan,
-                  textColor: const Color(0xFF003D4A),
-                  onTap: () => _sendUserPrompt('Show split cost per person'),
-                ),
-                const SizedBox(width: 8),
-                AiQuickChip(
-                  icon: '⚖️',
-                  label: 'Auto-balance head payers',
-                  color: AppColors.honeyYellow,
-                  textColor: Colors.black,
-                  onTap: () {
-                    widget.state.autoBalanceToFirstPerson();
-                    _sendUserPrompt('Auto-balance head payers');
-                  },
-                ),
-                const SizedBox(width: 8),
-                AiQuickChip(
-                  icon: '📸',
-                  label: 'Scan receipt with AI',
-                  color: AppColors.coral,
-                  textColor: Colors.white,
-                  onTap: widget.onScanBill,
-                ),
-                const SizedBox(width: 8),
-                AiQuickChip(
-                  icon: '📋',
-                  label: 'Share summary',
-                  color: AppColors.mintSage,
-                  textColor: Colors.black,
-                  onTap: widget.onOpenBreakdown,
-                ),
+                for (final message in _messages)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 10),
+                    child: AiMessageItem(message: message),
+                  ),
+                const SizedBox(height: 14),
               ],
             ),
           ),
-
-          const SizedBox(height: 12),
-
-          // Bottom Prompt Input Bar
-          AiInputBar(
+          TextField(
             controller: _promptController,
-            onSend: _sendUserPrompt,
+            onSubmitted: _sendUserPrompt,
+            textInputAction: TextInputAction.send,
+            decoration: InputDecoration(
+              hintText: 'Ask about totals or shares',
+              suffixIcon: IconButton(
+                tooltip: 'Send',
+                icon: const Icon(Icons.arrow_upward_rounded),
+                onPressed: () => _sendUserPrompt(_promptController.text),
+              ),
+            ),
           ),
         ],
       ),
     );
   }
-}
-
-extension on String {
-  String ifEmpty(String fallback) => trim().isEmpty ? fallback : this;
 }

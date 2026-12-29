@@ -1,7 +1,7 @@
 'use client'
 
 import * as React from 'react'
-import { Users, Sparkles, Plus, X, ShieldCheck, Lock, Zap } from 'lucide-react'
+import { Users, Sparkles, Plus, X, ShieldCheck, Zap } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { PersonAvatar } from '@/components/ui/person-avatar'
@@ -51,7 +51,7 @@ export function VisionPeopleSection({
     }))
   }, [newPersonName, existingNames])
 
-  // 2. Debounced 250ms Server Search across 5 Lakh records
+  // 2. Debounced 250ms Server Search for registered users
   React.useEffect(() => {
     const trimmed = newPersonName.trim()
     if (!trimmed || trimmed.length < 1) {
@@ -69,7 +69,7 @@ export function VisionPeopleSection({
       return
     }
 
-    // 250ms debounce per 5 Lakh architecture
+    // 250ms debounce
     const timer = setTimeout(async () => {
       const t0 = performance.now()
       try {
@@ -137,7 +137,7 @@ export function VisionPeopleSection({
               Add People / Participants ({dialogPeople.length})
             </h4>
             <p className="text-[11px] text-slate-500 font-normal">
-              Search 5 Lakh directory by name or phone — debounced at 250ms with sub-millisecond response.
+              Search registered users by name or phone to add participants.
             </p>
           </div>
         </div>
@@ -171,29 +171,6 @@ export function VisionPeopleSection({
             Add Person
           </Button>
         </div>
-      </div>
-
-      {/* Zero-Knowledge Vault Security Callout */}
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-200/90 bg-emerald-50/90 px-3 py-2 text-xs shadow-2xs">
-        <div className="flex items-center gap-2">
-          <span className="flex size-5.5 items-center justify-center rounded-full bg-emerald-600 text-white shrink-0 shadow-2xs">
-            <ShieldCheck className="size-3.5" />
-          </span>
-          <div className="text-[11px] leading-tight">
-            <span className="font-bold text-emerald-950">
-              Google Drive Vault (AES-256):
-            </span>{' '}
-            <span className="text-emerald-800">
-              {dialogPeople.length === 0
-                ? 'Add users below. When imported, the bill receipt is scrambled on-device and locked strictly to these group members.'
-                : `Active! Receipt is encrypted with AES-256 and locked strictly to these ${dialogPeople.length} group participant${dialogPeople.length > 1 ? 's' : ''}. Leaked Drive links are useless to outsiders.`}
-            </span>
-          </div>
-        </div>
-        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 border border-emerald-300 px-2.5 py-0.5 text-[10px] font-bold text-emerald-800 shrink-0">
-          <Lock className="size-2.5" />
-          {dialogPeople.length === 0 ? 'Group Lock Armed' : `Locked to ${dialogPeople.length} Member${dialogPeople.length > 1 ? 's' : ''}`}
-        </span>
       </div>
 
       {/* Existing / added people chips & inline input */}

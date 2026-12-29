@@ -16,20 +16,20 @@ import type { VisionApiResponse } from './vision-types'
 interface VisionResultsHeaderProps {
   result: VisionApiResponse
   onViewRawText: () => void
-  onRetryWithModel?: (modelId: string) => void
+  onRetry?: () => void
   onLoadSample?: () => void
 }
 
 export function VisionResultsHeader({
   result,
   onViewRawText,
-  onRetryWithModel,
+  onRetry,
   onLoadSample,
 }: VisionResultsHeaderProps) {
   if (!result.ok) {
     return (
       <div className="space-y-3">
-        {/* Error Header Bar - Fixes the screenshot bug where failed state showed 'Extraction completed' */}
+        {/* Error Header Bar */}
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-rose-200/80 pb-3">
           <div className="flex items-center gap-2 flex-wrap">
             <span className="flex size-7 items-center justify-center rounded-lg bg-rose-50 text-rose-600 border border-rose-200/60">
@@ -40,21 +40,21 @@ export function VisionResultsHeader({
             </span>
             <span className="inline-flex items-center gap-1.5 rounded-full bg-rose-50 border border-rose-200 px-2.5 py-0.5 text-[11px] font-semibold text-rose-700">
               <span className="size-1.5 rounded-full bg-rose-500" />
-              {result.error?.code === 'ALL_MODELS_FAILED' ? 'Timed Out' : 'OCR Error'}
+              Scan Error
             </span>
           </div>
 
           <div className="flex items-center gap-2">
-            {onRetryWithModel && (
+            {onRetry && (
               <Button
                 type="button"
                 size="sm"
                 variant="outline"
-                onClick={() => onRetryWithModel('google/diffusiongemma-26b-a4b-it')}
+                onClick={onRetry}
                 className="gap-1.5 text-xs font-semibold bg-white border-indigo-200 text-indigo-700 hover:bg-indigo-50 shadow-2xs"
               >
                 <Zap className="size-3 text-indigo-600" />
-                Retry with DiffusionGemma 26B
+                Retry Scan
               </Button>
             )}
             {onLoadSample && (
@@ -72,14 +72,14 @@ export function VisionResultsHeader({
           </div>
         </div>
 
-        {/* Detailed Error Banner */}
+        {/* Error Banner */}
         <div className="rounded-xl border border-rose-200 bg-rose-50/80 p-4 text-xs text-rose-800 space-y-1.5">
           <div className="flex items-center gap-2 font-bold text-rose-900">
             <AlertCircle className="size-4 text-rose-600 shrink-0" />
-            <span>{result.error?.message || 'Vision analysis could not complete in time.'}</span>
+            <span>{result.error?.message || 'Receipt analysis could not complete right now.'}</span>
           </div>
           <p className="text-[11px] text-rose-700 leading-relaxed pl-6">
-            NVIDIA Cloud Vision server is experiencing queue congestion. You can retry with <strong>Google DiffusionGemma 26B</strong> above or load sample demo data to test calculations instantly.
+            Please try scanning again or load sample demo data to test calculations.
           </p>
         </div>
       </div>
@@ -136,16 +136,6 @@ export function VisionResultsHeader({
           </button>
         </div>
       </div>
-
-      {/* Auto-Failover Notification */}
-      {result.fallbackUsed && (
-        <div className="flex items-center gap-2 rounded-lg border border-amber-500/20 bg-amber-500/10 p-2.5 text-xs text-amber-700">
-          <AlertCircle className="size-4 shrink-0" />
-          <span>
-            Primary model took too long; automatically completed via <strong>{result.model}</strong>.
-          </span>
-        </div>
-      )}
     </div>
   )
 }

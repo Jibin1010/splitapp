@@ -13,10 +13,15 @@ class _Party {
 /// largest creditor until every net balance reaches zero.
 List<Settlement> computeSettlements(
   Map<String, PersonResult> people,
-  List<Person> orderedPeople,
-) {
-  String nameOf(String id) =>
-      orderedPeople.firstWhere((p) => p.id == id, orElse: () => Person(id: id, name: id)).name;
+  List<Person> orderedPeople, {
+  Map<String, String>? preferredRecipients,
+}) {
+  String nameOf(String id) => orderedPeople
+      .firstWhere(
+        (p) => p.id == id,
+        orElse: () => Person(id: id, name: id),
+      )
+      .name;
 
   final debtors = people.values
       .where((r) => r.net < 0)
@@ -39,18 +44,42 @@ List<Settlement> computeSettlements(
   });
 
   final settlements = <Settlement>[];
+  // Honour explicit choices up to the amount each recipient is owed.
+  if (preferredRecipients != null && preferredRecipients.isNotEmpty) {
+    final byId = {for (final party in creditors) party.id: party};
+    for (final debtor in debtors) {
+      final recipient = byId[preferredRecipients[debtor.id]];
+      if (recipient == null || recipient.amount == 0) continue;
+      final amount = debtor.amount.clamp(0, recipient.amount);
+      settlements.add(
+        Settlement(
+          fromPersonId: debtor.id,
+          toPersonId: recipient.id,
+          amount: amount,
+        ),
+      );
+      debtor.amount -= amount;
+      recipient.amount -= amount;
+    }
+    creditors.removeWhere((party) => party.amount == 0);
+    debtors.removeWhere((party) => party.amount == 0);
+  }
   int i = 0;
   int j = 0;
   while (i < debtors.length && j < creditors.length) {
     final debtor = debtors[i];
     final creditor = creditors[j];
-    final amount = debtor.amount < creditor.amount ? debtor.amount : creditor.amount;
+    final amount = debtor.amount < creditor.amount
+        ? debtor.amount
+        : creditor.amount;
     if (amount > 0) {
-      settlements.add(Settlement(
-        fromPersonId: debtor.id,
-        toPersonId: creditor.id,
-        amount: amount,
-      ));
+      settlements.add(
+        Settlement(
+          fromPersonId: debtor.id,
+          toPersonId: creditor.id,
+          amount: amount,
+        ),
+      );
     }
     debtor.amount -= amount;
     creditor.amount -= amount;

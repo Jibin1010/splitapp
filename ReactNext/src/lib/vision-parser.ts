@@ -205,14 +205,45 @@ export function parseReceiptResponse(description: string): ParsedReceiptResult {
         .replace(/\/\*[\s\S]*?\*\/|([^:]|^)\/\/.*$/gm, '')
       const data = JSON.parse(sanitized)
 
-      vendor = data.vendor || data.restaurant || data.store || ''
-      date = data.date || ''
-      invoiceNumber = data.invoice_number || data.bill_no || data.token_no || data.bill_number || ''
-      subtotal = Number(data.subtotal) || 0
-      cgst = Number(data.cgst) || 0
-      sgst = Number(data.sgst) || 0
-      tax = Number(data.tax) || (cgst + sgst) || 0
-      grandTotal = Number(data.grand_total) || Number(data.total) || 0
+      const totalsObj = (data.totals && typeof data.totals === 'object') ? data.totals : {}
+      vendor = data.vendor || data.restaurant || data.store || data.store_name || data.restaurant_name || ''
+      date = data.date || data.bill_details?.date || ''
+      invoiceNumber =
+        data.invoice_number ||
+        data.bill_no ||
+        data.token_no ||
+        data.bill_number ||
+        data.bill_details?.bill_no ||
+        data.bill_details?.bill_number ||
+        ''
+      subtotal =
+        Number(data.subtotal) ||
+        Number(totalsObj.subtotal) ||
+        Number(totalsObj.sub_total) ||
+        0
+      cgst = Number(data.cgst) || Number(totalsObj.cgst) || 0
+      sgst = Number(data.sgst) || Number(totalsObj.sgst) || 0
+      tax =
+        Number(data.tax) ||
+        Number(totalsObj.tax) ||
+        (cgst > 0 && sgst > 0 ? cgst + sgst : 0) ||
+        0
+      if (Array.isArray(data.taxes)) {
+        let taxSum = 0
+        for (const t of data.taxes) {
+          const amt = Number(t.amount || t.total || t.tax) || 0
+          if (/cgst/i.test(t.type || '')) cgst = amt
+          else if (/sgst/i.test(t.type || '')) sgst = amt
+          taxSum += amt
+        }
+        if (tax === 0 && taxSum > 0) tax = taxSum
+      }
+      grandTotal =
+        Number(data.grand_total) ||
+        Number(data.total) ||
+        Number(totalsObj.grand_total) ||
+        Number(totalsObj.total) ||
+        0
 
       const rawItemsList = Array.isArray(data.items)
         ? data.items
@@ -233,7 +264,7 @@ export function parseReceiptResponse(description: string): ParsedReceiptResult {
 
         let qty = Number(rawItem.quantity || rawItem.qty || rawItem.count) || 0
         let unitPrice = Number(rawItem.unit_price || rawItem.price || rawItem.rate) || 0
-        let total = Number(rawItem.total || rawItem.amount || rawItem.line_total) || 0
+        let total = Number(rawItem.total || rawItem.amount || rawItem.line_total || rawItem.total_price) || 0
 
         // Mathematical reconciliation
         if (unitPrice > 0 && total > 0) {
@@ -348,6 +379,23 @@ export function parseReceiptResponse(description: string): ParsedReceiptResult {
   }
   if (grandTotal === 0 && subtotal > 0) {
     grandTotal = subtotal + tax
+  }
+
+  // 6. Vendor, date, invoice number fallback from raw OCR text
+  if (!vendor && rawText) {
+    const rawLines = rawText.split('\n').map((l) => l.trim()).filter((l) => l.length > 2)
+    const candidate = rawLines.find(
+      (l) => !/^(item|qty|price|amount|sub\s*total|cgst|sgst|tax|grand|token|bill|date|ph|gstin|dine|cashier|paid|thank)/i.test(l)
+    )
+    if (candidate) vendor = candidate
+  }
+  if (!date && rawText) {
+    const dateMatch = rawText.match(/\b(\d{1,2}[\/-]\d{1,2}[\/-]\d{2,4})\b/)
+    if (dateMatch) date = dateMatch[1]
+  }
+  if (!invoiceNumber && rawText) {
+    const invMatch = rawText.match(/(?:bill\s*no\.?|token\s*no\.?|inv(?:oice)?\s*no\.?)[:\s]*([a-z0-9-]+)/i)
+    if (invMatch) invoiceNumber = invMatch[1]
   }
 
   return {

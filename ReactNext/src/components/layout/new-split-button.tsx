@@ -23,11 +23,18 @@ export function NewSplitButton({ variant = 'default' }: { variant?: 'default' | 
   const [confirmOpen, setConfirmOpen] = React.useState(false)
   const hasContent = state.bill.items.length > 0 || state.bill.people.length > 0
 
+  const triggerNewSplit = () => {
+    startNewBill()
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('splitledger:open-bill-view'))
+    }
+  }
+
   const handleNewSplit = () => {
     if (hasContent) {
       setConfirmOpen(true)
     } else {
-      startNewBill()
+      triggerNewSplit()
     }
   }
 
@@ -55,7 +62,7 @@ export function NewSplitButton({ variant = 'default' }: { variant?: 'default' | 
               variant="destructive"
               onClick={() => {
                 setConfirmOpen(false)
-                startNewBill()
+                triggerNewSplit()
               }}
             >
               Start new split

@@ -3,6 +3,7 @@
 import * as React from 'react'
 import { ShieldCheck, Users } from 'lucide-react'
 import { useBillStore } from '@/lib/store'
+import { getStoredUser } from '@/lib/auth'
 import { PersonAvatar } from '@/components/ui/person-avatar'
 import { cn } from '@/lib/utils'
 import { PersonalSpotlightCard } from './perspective/personal-spotlight-card'
@@ -10,13 +11,22 @@ import { PersonalSpotlightCard } from './perspective/personal-spotlight-card'
 export { PersonalSpotlightCard }
 
 /**
- * 1-Tap horizontal chip carousel allowing users to switch who they are viewing as ("Multi-Login")
+ * 1-Tap horizontal chip carousel allowing guest/demo users to switch perspective.
+ * Hidden when authenticated so each user strictly sees only their own perspective.
  */
 export function UserPerspectiveBar({ onOpenSwitcher }: { onOpenSwitcher: () => void }) {
   const { state, activePerson, setActivePerson } = useBillStore()
   const people = state.bill.people
+  const [isAuthed, setIsAuthed] = React.useState(false)
 
-  if (people.length === 0) return null
+  React.useEffect(() => {
+    const sync = () => setIsAuthed(Boolean(getStoredUser()))
+    sync()
+    window.addEventListener('splitledger:user-updated', sync)
+    return () => window.removeEventListener('splitledger:user-updated', sync)
+  }, [])
+
+  if (isAuthed || people.length === 0) return null
 
   return (
     <div className="flex items-center gap-2 overflow-x-auto rounded-2xl border border-border/80 bg-card/60 p-2 backdrop-blur-xs no-scrollbar">

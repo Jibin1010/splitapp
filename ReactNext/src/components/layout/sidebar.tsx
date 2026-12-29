@@ -3,16 +3,16 @@
 import * as React from 'react'
 import Link from 'next/link'
 import {
-  FilePlus2,
-  FolderKanban,
+  FileText,
   History,
-  LayoutDashboard,
+  LayoutGrid,
   LogOut,
   Menu,
-  Search,
+  Receipt,
   Settings,
   Sparkles,
   Split,
+  User,
   Users,
   X,
 } from 'lucide-react'
@@ -34,58 +34,106 @@ import { cn } from '@/lib/utils'
 const APP_NAME = process.env.NEXT_PUBLIC_APP_NAME || 'SplitLedger'
 
 interface SidebarNavProps {
+  activeNav?: 'overview' | 'bill' | 'profile'
+  onSelectOverview?: () => void
+  onEnterBillView?: () => void
   onOpenHistory: () => void
   onOpenSettings: () => void
   onOpenVision?: () => void
-  onOpenContactSearch?: () => void
   onOpenBills?: () => void
   onNavigate?: () => void
 }
 
-function NavItem({
-  icon,
-  label,
-  active,
-  onClick,
-  href,
-}: {
+interface NavItemProps {
   icon: React.ReactNode
+  iconBgColor?: string
+  iconColor?: string
   label: string
   active?: boolean
+  badge?: React.ReactNode
   onClick?: () => void
   href?: string
-}) {
-  if (href) {
-    return (
-      <a
-        href={href}
-        onClick={onClick}
+  to?: string
+}
+
+function NavItem({
+  icon,
+  iconBgColor,
+  iconColor,
+  label,
+  active,
+  badge,
+  onClick,
+  href,
+  to,
+}: NavItemProps) {
+  const content = (
+    <>
+      {active ? (
+        <span className="flex size-5 items-center justify-center text-white shrink-0">
+          {icon}
+        </span>
+      ) : (
+        <span
+          className={cn(
+            'flex size-10 items-center justify-center rounded-[14px] shrink-0 transition-transform duration-200 group-hover:scale-105',
+            iconBgColor || 'bg-slate-100',
+            iconColor || 'text-slate-700'
+          )}
+        >
+          {icon}
+        </span>
+      )}
+      <span
         className={cn(
-          'flex items-center gap-3 rounded-full px-4 py-2.5 text-sm font-medium text-zinc-600 transition-all hover:bg-zinc-100 hover:text-zinc-950',
-          active && 'bg-zinc-900 text-white font-semibold hover:bg-black hover:text-white shadow-xs',
+          'text-[14px] tracking-tight',
+          active ? 'font-semibold text-white' : 'font-medium text-slate-700 group-hover:text-slate-950'
         )}
       >
-        {icon}
         {label}
+      </span>
+      {badge && <div className="ml-auto flex items-center">{badge}</div>}
+    </>
+  )
+
+  const baseClasses = cn(
+    'flex items-center gap-3.5 transition-all text-left w-full cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900/40 select-none',
+    active
+      ? 'rounded-2xl px-4 py-3 bg-[#18181b] text-white shadow-xs hover:bg-black font-semibold'
+      : 'rounded-2xl px-2 py-1 text-slate-700 hover:bg-slate-100/70 group'
+  )
+
+  if (to) {
+    return (
+      <Link href={to} onClick={onClick} className={baseClasses}>
+        {content}
+      </Link>
+    )
+  }
+  if (href) {
+    return (
+      <a href={href} onClick={onClick} className={baseClasses}>
+        {content}
       </a>
     )
   }
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={cn(
-        'flex w-full items-center gap-3 rounded-full px-4 py-2.5 text-left text-sm font-medium text-zinc-600 transition-all hover:bg-zinc-100 hover:text-zinc-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900/40',
-        active && 'bg-zinc-900 text-white font-semibold hover:bg-black hover:text-white shadow-xs',
-      )}
-    >
-      {icon}
-      {label}
+    <button type="button" onClick={onClick} className={baseClasses}>
+      {content}
     </button>
   )
 }
 
-function SidebarNav({ onOpenHistory, onOpenSettings, onOpenVision, onOpenContactSearch, onOpenBills, onNavigate }: SidebarNavProps) {
+function SidebarNav({
+  activeNav = 'overview',
+  onSelectOverview,
+  onEnterBillView,
+  onOpenHistory,
+  onOpenSettings,
+  onOpenVision,
+  onOpenBills,
+  onNavigate,
+}: SidebarNavProps) {
   const { state, startNewBill } = useBillStore()
   const [confirmOpen, setConfirmOpen] = React.useState(false)
   const [confirmLogoutOpen, setConfirmLogoutOpen] = React.useState(false)
@@ -93,6 +141,13 @@ function SidebarNav({ onOpenHistory, onOpenSettings, onOpenVision, onOpenContact
 
   React.useEffect(() => {
     setUser(getStoredUser())
+    const syncUser = () => setUser(getStoredUser())
+    window.addEventListener('splitledger:user-updated', syncUser)
+    window.addEventListener('storage', syncUser)
+    return () => {
+      window.removeEventListener('splitledger:user-updated', syncUser)
+      window.removeEventListener('storage', syncUser)
+    }
   }, [])
 
   const hasContent = state.bill.items.length > 0 || state.bill.people.length > 0
@@ -103,79 +158,153 @@ function SidebarNav({ onOpenHistory, onOpenSettings, onOpenVision, onOpenContact
       setConfirmOpen(true)
     } else {
       startNewBill()
+      onEnterBillView?.()
     }
   }
 
   return (
     <>
-      <div className="flex flex-col gap-1">
+      <div className="flex flex-col gap-1.5">
+        {/* Overview */}
+        {activeNav === 'profile' ? (
+          <NavItem
+            icon={<LayoutGrid className="size-5" />}
+            iconBgColor="bg-[#F1F3F5]"
+            iconColor="text-slate-700"
+            label="Overview"
+            to="/split"
+            onClick={onNavigate}
+          />
+        ) : (
+          <NavItem
+            icon={<LayoutGrid className="size-5" />}
+            label="Overview"
+            active={activeNav === 'overview'}
+            iconBgColor="bg-[#F1F3F5]"
+            iconColor="text-slate-700"
+            onClick={() => {
+              onNavigate?.()
+              onSelectOverview?.()
+              window.scrollTo({ top: 0, behavior: 'smooth' })
+            }}
+          />
+        )}
+
+        {/* New Split */}
         <NavItem
-          icon={<LayoutDashboard />}
-          label="Overview"
-          active
-          onClick={() => {
-            onNavigate?.()
-            window.scrollTo({ top: 0, behavior: 'smooth' })
-          }}
+          icon={<FileText className="size-5" />}
+          iconBgColor="bg-[#EAF2FE]"
+          iconColor="text-[#2563EB]"
+          label="New Split"
+          to={activeNav === 'profile' ? '/split' : undefined}
+          onClick={activeNav === 'profile' ? onNavigate : handleNewSplit}
         />
-        <NavItem icon={<FilePlus2 />} label="New Split" onClick={handleNewSplit} />
+
+        {/* Bills */}
         {onOpenBills && (
           <NavItem
-            icon={<FolderKanban className="size-4 text-violet-500" />}
+            icon={<Receipt className="size-5" />}
+            iconBgColor="bg-[#FEF3E2]"
+            iconColor="text-[#EA580C]"
             label="Bills"
+            active={activeNav === 'bill'}
             onClick={() => {
               onNavigate?.()
               onOpenBills()
             }}
           />
         )}
-        {onOpenContactSearch && (
-          <NavItem
-            icon={<Search className="size-4 text-emerald-500" />}
-            label="5 Lakh Search"
-            onClick={() => {
-              onNavigate?.()
-              onOpenContactSearch()
-            }}
-          />
-        )}
+
+        {/* AI Vision & Bills */}
         {onOpenVision && (
           <NavItem
-            icon={<Sparkles className="size-4 text-indigo-500" />}
+            icon={<Sparkles className="size-5" />}
+            iconBgColor="bg-[#F3E8FF]"
+            iconColor="text-[#9333EA]"
             label="AI Vision & Bills"
+            badge={
+              <span className="rounded-full bg-[#4F46E5] px-2 py-0.5 text-[10px] font-bold text-white shadow-2xs">
+                AI
+              </span>
+            }
             onClick={() => {
               onNavigate?.()
               onOpenVision()
             }}
           />
         )}
-        <NavItem icon={<Users />} label="Participants & Split" href="#split-breakdown" onClick={onNavigate} />
+
+        {/* Participants & Split */}
         <NavItem
-          icon={<History />}
+          icon={<Users className="size-5" />}
+          iconBgColor="bg-[#E6F8EF]"
+          iconColor="text-[#10B981]"
+          label="Participants & Split"
+          to={activeNav === 'profile' ? '/split#split-breakdown' : undefined}
+          href={activeNav === 'bill' ? '#split-breakdown' : undefined}
+          onClick={() => {
+            onNavigate?.()
+            if (activeNav === 'overview') {
+              onEnterBillView?.()
+              setTimeout(() => {
+                document.getElementById('split-breakdown')?.scrollIntoView({ behavior: 'smooth' })
+              }, 80)
+            }
+          }}
+        />
+
+        {/* History */}
+        <NavItem
+          icon={<History className="size-5" />}
+          iconBgColor="bg-[#E0F2FE]"
+          iconColor="text-[#0284C7]"
           label="History"
           onClick={() => {
             onNavigate?.()
             onOpenHistory()
           }}
         />
+
+        {/* ACCOUNT Section */}
+        <div className="mt-3.5 mb-1 px-3 text-[11px] font-bold uppercase tracking-wider text-slate-400 font-sans">
+          Account
+        </div>
+
+        {/* Profile */}
         <NavItem
-          icon={<Settings />}
+          icon={<User className="size-5" />}
+          iconBgColor="bg-[#EEF2FF]"
+          iconColor="text-[#4F46E5]"
+          label="Profile"
+          to="/profile"
+          active={activeNav === 'profile'}
+          onClick={onNavigate}
+        />
+
+        {/* Settings */}
+        <NavItem
+          icon={<Settings className="size-5" />}
+          iconBgColor="bg-[#F5F3FF]"
+          iconColor="text-[#7C3AED]"
           label="Settings"
           onClick={() => {
             onNavigate?.()
             onOpenSettings()
           }}
         />
-        {user && (
-          <NavItem
-            icon={<LogOut className="size-4 text-rose-500" />}
-            label="Log Out"
-            onClick={() => {
-              onNavigate?.()
-              setConfirmLogoutOpen(true)
-            }}
-          />
-        )}
+
+        {/* Log Out */}
+        <button
+          type="button"
+          onClick={() => {
+            onNavigate?.()
+            setConfirmLogoutOpen(true)
+          }}
+          className="mt-2.5 flex w-full items-center gap-3 rounded-2xl border border-[#FFE4E6] bg-[#FFF1F2] px-4 py-3 text-left text-[14px] font-semibold text-[#EF4444] transition-colors hover:bg-[#FEE2E2] hover:border-[#FECDD3] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400 cursor-pointer"
+        >
+          <LogOut className="size-5 text-[#EF4444] stroke-[2.2] shrink-0" />
+          <span>Log Out</span>
+        </button>
       </div>
 
       <Dialog open={confirmOpen} onOpenChange={setConfirmOpen}>
@@ -196,6 +325,7 @@ function SidebarNav({ onOpenHistory, onOpenSettings, onOpenVision, onOpenContact
               onClick={() => {
                 setConfirmOpen(false)
                 startNewBill()
+                onEnterBillView?.()
               }}
             >
               Start new split
@@ -240,40 +370,81 @@ function Logo() {
   return (
     <Link
       href="/"
-      className="flex items-center gap-3 rounded-2xl px-1 py-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900/40 hover:opacity-90 transition-opacity"
+      className="flex items-center gap-3 rounded-2xl px-1 py-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900/40 hover:opacity-90 transition-opacity"
       aria-label={`${APP_NAME} — back to home`}
     >
-      <span className="flex size-10 items-center justify-center rounded-2xl bg-zinc-950 text-white shadow-sm ring-1 ring-white/10">
-        <Split className="size-5" aria-hidden />
+      <span className="flex size-11 items-center justify-center rounded-2xl bg-[#09090b] text-white shadow-xs">
+        <Split className="size-5.5 text-white stroke-[2.4]" aria-hidden />
       </span>
       <span className="leading-tight">
-        <span className="block text-base font-extrabold tracking-tight text-foreground font-sans">{APP_NAME}</span>
-        <span className="block text-xs font-medium text-muted-foreground">Split bills fairly</span>
+        <span className="block text-[17px] font-extrabold tracking-tight text-slate-900 font-sans">{APP_NAME}</span>
+        <span className="block text-xs font-normal text-slate-400">Split bills fairly</span>
       </span>
     </Link>
   )
 }
 
 /** Fixed sidebar for desktop (lg and up). */
-export function Sidebar({ onOpenHistory, onOpenSettings, onOpenVision, onOpenContactSearch, onOpenBills }: SidebarNavProps) {
+export function Sidebar({
+  activeNav = 'overview',
+  onSelectOverview,
+  onEnterBillView,
+  onOpenHistory,
+  onOpenSettings,
+  onOpenVision,
+  onOpenBills,
+}: SidebarNavProps) {
   return (
-    <aside className="no-print fixed inset-y-0 left-0 z-40 hidden w-60 flex-col border-r border-border bg-card p-4 lg:flex">
-      <Logo />
-      <nav className="mt-4 flex flex-1 flex-col" aria-label="Main navigation">
+    <aside className="no-print fixed inset-y-0 left-0 z-40 hidden w-64 flex-col border-r border-slate-200/80 bg-white/95 backdrop-blur-md p-4 lg:flex overflow-hidden">
+      {/* Top right botanical leaf accent peeking into sidebar */}
+      <img
+        src="/images/production/sidebar-leaf-top.png"
+        alt=""
+        aria-hidden="true"
+        className="pointer-events-none absolute -top-1 -right-1 z-0 w-16 h-auto object-contain select-none opacity-90"
+      />
+
+      <div className="relative z-10">
+        <Logo />
+      </div>
+
+      <nav className="mt-4 flex flex-1 flex-col overflow-y-auto no-scrollbar relative z-10" aria-label="Main navigation">
         <SidebarNav
+          activeNav={activeNav}
+          onSelectOverview={onSelectOverview}
+          onEnterBillView={onEnterBillView}
           onOpenHistory={onOpenHistory}
           onOpenSettings={onOpenSettings}
           onOpenVision={onOpenVision}
-          onOpenContactSearch={onOpenContactSearch}
           onOpenBills={onOpenBills}
         />
       </nav>
+
+      {/* Decorative Botanical Beautifier — Sidebar Lower Left */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute -bottom-6 -left-6 z-0 select-none overflow-hidden w-48 opacity-85 transition-opacity"
+      >
+        <img
+          src="/images/production/beautifier-left.png"
+          alt=""
+          className="w-full h-auto object-contain drop-shadow-sm"
+        />
+      </div>
     </aside>
   )
 }
 
 /** Hamburger-driven drawer navigation for mobile. */
-export function MobileNav({ onOpenHistory, onOpenSettings, onOpenVision, onOpenContactSearch, onOpenBills }: SidebarNavProps) {
+export function MobileNav({
+  activeNav = 'overview',
+  onSelectOverview,
+  onEnterBillView,
+  onOpenHistory,
+  onOpenSettings,
+  onOpenVision,
+  onOpenBills,
+}: SidebarNavProps) {
   const [open, setOpen] = React.useState(false)
 
   return (
@@ -283,17 +454,37 @@ export function MobileNav({ onOpenHistory, onOpenSettings, onOpenVision, onOpenC
           <Menu />
         </Button>
       </DialogTrigger>
-      <DialogContent className="left-2 top-2 max-w-xs -translate-x-0 -translate-y-0 origin-top-left sm:left-2 sm:top-2" hideClose>
-        <div className="flex items-center justify-between">
+      <DialogContent
+        className="left-2 top-2 max-w-xs -translate-x-0 -translate-y-0 origin-top-left sm:left-2 sm:top-2 p-4 overflow-hidden"
+        hideClose
+      >
+        {/* Top right botanical leaf accent */}
+        <img
+          src="/images/production/sidebar-leaf-top.png"
+          alt=""
+          aria-hidden="true"
+          className="pointer-events-none absolute -top-1 -right-1 z-0 w-16 h-auto object-contain select-none opacity-90"
+        />
+
+        <div className="relative z-10 flex items-center justify-between">
           <Logo />
           <DialogClose asChild>
-            <Button variant="ghost" size="icon" aria-label="Close navigation menu">
+            <Button variant="ghost" size="icon" aria-label="Close navigation menu" className="rounded-xl">
               <X />
             </Button>
           </DialogClose>
         </div>
-        <nav className="mt-2 flex flex-1 flex-col" aria-label="Mobile navigation">
+        <nav className="mt-3 flex flex-1 flex-col relative z-10" aria-label="Mobile navigation">
           <SidebarNav
+            activeNav={activeNav}
+            onSelectOverview={() => {
+              setOpen(false)
+              onSelectOverview?.()
+            }}
+            onEnterBillView={() => {
+              setOpen(false)
+              onEnterBillView?.()
+            }}
             onOpenHistory={() => {
               setOpen(false)
               onOpenHistory()
@@ -306,10 +497,6 @@ export function MobileNav({ onOpenHistory, onOpenSettings, onOpenVision, onOpenC
               setOpen(false)
               onOpenVision?.()
             }}
-            onOpenContactSearch={() => {
-              setOpen(false)
-              onOpenContactSearch?.()
-            }}
             onOpenBills={() => {
               setOpen(false)
               onOpenBills?.()
@@ -317,6 +504,18 @@ export function MobileNav({ onOpenHistory, onOpenSettings, onOpenVision, onOpenC
             onNavigate={() => setOpen(false)}
           />
         </nav>
+
+        {/* Decorative Botanical Beautifier — Mobile Lower Left */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -bottom-6 -left-6 z-0 select-none overflow-hidden w-44 opacity-80"
+        >
+          <img
+            src="/images/production/beautifier-left.png"
+            alt=""
+            className="w-full h-auto object-contain drop-shadow-sm"
+          />
+        </div>
       </DialogContent>
     </Dialog>
   )

@@ -13,11 +13,16 @@ import {
   ArrowRight,
   Receipt,
   Search,
+  Trash2,
+  AlertTriangle,
 } from 'lucide-react'
 import type { CurrencyCode } from '@/types/split'
 import { formatMoney } from '@/lib/money'
 import { useBillStore } from '@/lib/store'
 import { getStoredUser } from '@/lib/auth'
+import { removeStoredBill } from '@/lib/storage'
+import { trackEvent } from '@/lib/analytics'
+import { vaultCiphertextCache } from '@/lib/crypto/vault-crypto'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -26,6 +31,7 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
@@ -57,14 +63,18 @@ export interface UserBillSummary {
 export function BillsDialog({
   open,
   onOpenChange,
+  onBillOpened,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
+  onBillOpened?: () => void
 }) {
   const { state, dispatch, startNewBill } = useBillStore()
   const [bills, setBills] = React.useState<UserBillSummary[]>([])
   const [loading, setLoading] = React.useState(false)
   const [switchingId, setSwitchingId] = React.useState<string | null>(null)
+  const [confirmDeleteBill, setConfirmDeleteBill] = React.useState<UserBillSummary | null>(null)
+  const [deletingId, setDeletingId] = React.useState<string | null>(null)
   const [searchQuery, setSearchQuery] = React.useState('')
   const [error, setError] = React.useState<string | null>(null)
 
@@ -104,6 +114,7 @@ export function BillsDialog({
 
   const handleOpenBill = async (billId: string) => {
     if (state.bill.id === billId) {
+      onBillOpened?.()
       onOpenChange(false)
       return
     }
@@ -123,6 +134,7 @@ export function BillsDialog({
       const data = await res.json()
       if (data.ok && data.bill) {
         dispatch({ type: 'LOAD_BILL', bill: data.bill })
+        onBillOpened?.()
         onOpenChange(false)
       }
     } catch (err: any) {
@@ -134,7 +146,61 @@ export function BillsDialog({
 
   const handleCreateNew = () => {
     startNewBill()
+    onBillOpened?.()
     onOpenChange(false)
+  }
+
+  const handleConfirmDelete = async () => {
+    if (!confirmDeleteBill) return
+    const targetBill = confirmDeleteBill
+    const billId = targetBill.id
+
+    setDeletingId(billId)
+    setError(null)
+    try {
+      const headers: Record<string, string> = {}
+      if (authUser?.token) headers['Authorization'] = `Bearer ${authUser.token}`
+      if (authUser?.id) headers['x-identity-id'] = authUser.id
+
+      const res = await fetch(`/api/cloud-bill?billId=${encodeURIComponent(billId)}`, {
+        method: 'DELETE',
+        headers,
+      })
+
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok || !data.ok) {
+        throw new Error(data.error || 'Could not delete this bill')
+      }
+
+      // Purge all local browser caches & encrypted ciphertext for this bill
+      vaultCiphertextCache.delete(billId)
+      removeStoredBill(billId)
+
+      const remainingBills = bills.filter((b) => b.id !== billId)
+      setBills(remainingBills)
+      setConfirmDeleteBill(null)
+      window.dispatchEvent(new CustomEvent('splitledger:bills-changed'))
+      trackEvent('group_deleted', { source: 'web' })
+
+      // If user deleted the bill currently loaded in dashboard, switch cleanly
+      if (state.bill.id === billId) {
+        if (remainingBills.length > 0) {
+          const nextId = remainingBills[0].id
+          const nextRes = await fetch(`/api/cloud-bill?billId=${encodeURIComponent(nextId)}`, { headers })
+          const nextData = await nextRes.json().catch(() => ({}))
+          if (nextRes.ok && nextData.ok && nextData.bill) {
+            dispatch({ type: 'LOAD_BILL', bill: nextData.bill })
+            return
+          }
+        }
+        startNewBill()
+      }
+    } catch (err: any) {
+      setError(err?.message || 'Failed to delete bill')
+      setConfirmDeleteBill(null)
+    } finally {
+      setDeletingId(null)
+    }
   }
 
   const filteredBills = React.useMemo(() => {
@@ -147,7 +213,8 @@ export function BillsDialog({
   }, [bills, searchQuery])
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <>
+      <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-3xl w-full max-h-[90vh] overflow-hidden flex flex-col rounded-[28px] border border-border/80 bg-white/95 backdrop-blur-xl shadow-2xl p-6 sm:p-7">
         <DialogHeader className="pb-3 border-b border-zinc-100 flex-shrink-0">
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -210,6 +277,19 @@ export function BillsDialog({
 
         {/* Bills List Body */}
         <div className="flex-1 overflow-y-auto py-3 space-y-3 pr-1">
+          {error && bills.length > 0 && (
+            <div className="rounded-xl bg-red-50 border border-red-200 px-3.5 py-2.5 text-xs font-semibold text-red-700 flex items-center justify-between gap-2">
+              <span>{error}</span>
+              <button
+                type="button"
+                onClick={() => setError(null)}
+                className="text-red-500 hover:text-red-700 font-bold cursor-pointer"
+              >
+                Dismiss
+              </button>
+            </div>
+          )}
+
           {loading && bills.length === 0 ? (
             <div className="py-12 flex flex-col items-center justify-center text-center space-y-3">
               <RefreshCw className="size-6 animate-spin text-indigo-500" />
@@ -352,6 +432,24 @@ export function BillsDialog({
                     </div>
 
                     <div className="flex items-center gap-2">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={() => setConfirmDeleteBill(bill)}
+                        disabled={deletingId === bill.id || isSwitching}
+                        aria-label={`Delete ${bill.name || 'Group Split'}`}
+                        title="Delete bill & images for everyone in this group"
+                        className="h-8 gap-1.5 text-xs font-semibold text-red-600 border-red-200/80 bg-white hover:bg-red-50 hover:text-red-700 hover:border-red-300 shadow-2xs cursor-pointer"
+                      >
+                        {deletingId === bill.id ? (
+                          <RefreshCw className="size-3.5 animate-spin" />
+                        ) : (
+                          <Trash2 className="size-3.5" />
+                        )}
+                        <span className="hidden sm:inline">Delete</span>
+                      </Button>
+
                       {isActive ? (
                         <Button
                           size="sm"
@@ -366,7 +464,7 @@ export function BillsDialog({
                         <Button
                           size="sm"
                           onClick={() => handleOpenBill(bill.id)}
-                          disabled={isSwitching}
+                          disabled={isSwitching || deletingId === bill.id}
                           className="h-8 gap-1.5 text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white shadow-xs cursor-pointer"
                         >
                           {isSwitching ? (
@@ -387,6 +485,72 @@ export function BillsDialog({
         </div>
       </DialogContent>
     </Dialog>
+
+      {/* Delete Group Bill Confirmation Dialog */}
+      <Dialog
+        open={confirmDeleteBill !== null}
+        onOpenChange={(isOpen) => {
+          if (!isOpen && !deletingId) setConfirmDeleteBill(null)
+        }}
+      >
+        <DialogContent className="max-w-md rounded-2xl border border-red-200/80 bg-white p-6 shadow-2xl">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-base font-extrabold text-slate-900">
+              <span className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-red-100 text-red-600">
+                <AlertTriangle className="size-4" />
+              </span>
+              <span className="truncate">
+                Delete &ldquo;{confirmDeleteBill?.name || 'Group Split'}&rdquo;?
+              </span>
+            </DialogTitle>
+            <DialogDescription className="text-xs text-slate-600 leading-relaxed pt-1">
+              This will permanently delete all bill details, items, split balances,
+              {confirmDeleteBill?.hasVault
+                ? ' and the encrypted receipt image in Google Drive'
+                : ' and any attached receipt images'}{' '}
+              for <strong className="text-slate-900">all {confirmDeleteBill?.peopleCount || 1}{' '}
+              {confirmDeleteBill?.peopleCount === 1 ? 'user' : 'users'}</strong> in this group.
+              This action cannot be undone.
+            </DialogDescription>
+          </DialogHeader>
+
+          {confirmDeleteBill && confirmDeleteBill.participants.length > 0 && (
+            <div className="rounded-xl bg-slate-50 border border-slate-200/80 px-3 py-2 text-[11px] text-slate-600">
+              <span className="font-bold text-slate-700">Removed for: </span>
+              {confirmDeleteBill.participants.map((p) => p.name).join(', ')}
+            </div>
+          )}
+
+          <DialogFooter className="gap-2 sm:gap-2 pt-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={Boolean(deletingId)}
+              onClick={() => setConfirmDeleteBill(null)}
+              className="text-xs font-semibold"
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              size="sm"
+              disabled={Boolean(deletingId)}
+              onClick={handleConfirmDelete}
+              className="gap-1.5 text-xs font-bold cursor-pointer"
+            >
+              {deletingId ? (
+                <RefreshCw className="size-3.5 animate-spin" />
+              ) : (
+                <Trash2 className="size-3.5" />
+              )}
+              <span>{deletingId ? 'Deleting...' : 'Delete for Everyone'}</span>
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
   )
 }
 

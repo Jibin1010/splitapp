@@ -35,8 +35,8 @@ class BreakdownParticipantCard extends StatelessWidget {
           color: isActive
               ? AppColors.electricIris
               : (isHeadPayer
-                  ? AppColors.honeyYellow.withValues(alpha: 0.4)
-                  : AppColors.borderSubtle),
+                    ? AppColors.honeyYellow.withValues(alpha: 0.4)
+                    : AppColors.borderSubtle),
           width: isActive ? 1.8 : 1.0,
         ),
       ),
@@ -74,7 +74,9 @@ class BreakdownParticipantCard extends StatelessWidget {
                           if (isActive)
                             Container(
                               padding: const EdgeInsets.symmetric(
-                                  horizontal: 6, vertical: 2),
+                                horizontal: 6,
+                                vertical: 2,
+                              ),
                               decoration: BoxDecoration(
                                 color: AppColors.electricIris,
                                 borderRadius: BorderRadius.circular(8),
@@ -91,13 +93,18 @@ class BreakdownParticipantCard extends StatelessWidget {
                           if (isHeadPayer)
                             Container(
                               padding: const EdgeInsets.symmetric(
-                                  horizontal: 6, vertical: 2),
+                                horizontal: 6,
+                                vertical: 2,
+                              ),
                               decoration: BoxDecoration(
-                                color: AppColors.honeyYellow
-                                    .withValues(alpha: 0.15),
+                                color: AppColors.honeyYellow.withValues(
+                                  alpha: 0.15,
+                                ),
                                 borderRadius: BorderRadius.circular(8),
                                 border: Border.all(
-                                    color: AppColors.honeyYellow, width: 0.8),
+                                  color: AppColors.honeyYellow,
+                                  width: 0.8,
+                                ),
                               ),
                               child: const Text(
                                 '👑 Head Payer',
@@ -142,20 +149,22 @@ class BreakdownParticipantCard extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(width: 6),
-                    Text(
-                      net > 0
-                          ? 'Gets back ${formatMoney(net, currency)}'
-                          : net < 0
-                              ? 'Owes ${formatMoney(-net, currency)}'
-                              : 'Settled ✓',
-                      style: TextStyle(
-                        color: net > 0
-                            ? AppColors.mintSage
+                    Flexible(
+                      child: Text(
+                        net > 0
+                            ? 'Gets back ${formatMoney(net, currency)}'
                             : net < 0
-                                ? AppColors.coral
-                                : AppColors.textMuted,
-                        fontSize: 10,
-                        fontWeight: FontWeight.w700,
+                            ? 'Owes ${formatMoney(-net, currency)}'
+                            : 'Settled ✓',
+                        style: TextStyle(
+                          color: net > 0
+                              ? AppColors.mintSage
+                              : net < 0
+                              ? AppColors.coral
+                              : AppColors.textMuted,
+                          fontSize: 10,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
                     ),
                   ],

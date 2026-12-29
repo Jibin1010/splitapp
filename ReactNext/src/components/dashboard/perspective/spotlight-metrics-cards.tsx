@@ -12,6 +12,9 @@ interface SpotlightMetricsCardsProps {
   currency: any
   sharePercentage: number
   itemsCount: number
+  shareSubtitle?: string
+  paidSubtitle?: string
+  netSubtitle?: string
 }
 
 export function SpotlightMetricsCards({
@@ -21,6 +24,9 @@ export function SpotlightMetricsCards({
   currency,
   sharePercentage,
   itemsCount,
+  shareSubtitle,
+  paidSubtitle,
+  netSubtitle,
 }: SpotlightMetricsCardsProps) {
   return (
     <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
@@ -50,7 +56,7 @@ export function SpotlightMetricsCards({
             </span>
           </div>
           <p className="text-xs text-[#64748B] font-medium mt-1.5">
-            {itemsCount > 0 ? `${sharePercentage.toFixed(1)}% of total bill` : 'Assigned items & taxes'}
+            {shareSubtitle ?? (itemsCount > 0 ? `${sharePercentage.toFixed(1)}% of total bill` : 'Assigned items & taxes')}
           </p>
         </div>
 
@@ -95,7 +101,7 @@ export function SpotlightMetricsCards({
             </span>
           </div>
           <p className="text-xs text-[#64748B] font-medium mt-1.5">
-            {paid > 0 ? 'Fronted upfront' : 'No payments fronted'}
+            {paidSubtitle ?? (paid > 0 ? 'Fronted upfront' : 'No payments fronted')}
           </p>
         </div>
 
@@ -196,11 +202,13 @@ export function SpotlightMetricsCards({
                   : 'text-[#64748B]'
             )}
           >
-            {net < 0
-              ? 'To pay to front payers'
-              : net > 0
-                ? 'To collect from group'
-                : 'All square with group'}
+            {netSubtitle ?? (
+              net < 0
+                ? 'To pay to front payers'
+                : net > 0
+                  ? 'To collect from group'
+                  : 'All square with group'
+            )}
           </p>
         </div>
 

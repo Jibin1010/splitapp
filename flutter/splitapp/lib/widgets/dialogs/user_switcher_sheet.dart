@@ -1,27 +1,32 @@
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../../core/calculations.dart';
+import '../../core/money.dart';
+import '../../models/split_types.dart';
 import '../../state/bill_state.dart';
-import '../../theme/app_theme.dart';
+import '../receipt_art.dart';
 import 'user_switcher_components.dart';
 
 export 'user_switcher_components.dart';
 
-/// Modal bottom sheet for switching active user perspective ("Multi-Login")
-/// and highlighting individual shares across the app.
+const _cream = Color(0xfffffaf0);
+
 class UserSwitcherSheet extends StatefulWidget {
   final BillState state;
 
   const UserSwitcherSheet({super.key, required this.state});
 
   static Future<void> show(BuildContext context, BillState state) {
-    return showModalBottomSheet(
+    return showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: AppColors.surface,
+      useSafeArea: true,
+      backgroundColor: _cream,
+      clipBehavior: Clip.antiAlias,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
       ),
-      builder: (ctx) => UserSwitcherSheet(state: state),
+      builder: (_) => UserSwitcherSheet(state: state),
     );
   }
 
@@ -30,227 +35,314 @@ class UserSwitcherSheet extends StatefulWidget {
 }
 
 class _UserSwitcherSheetState extends State<UserSwitcherSheet> {
-  final TextEditingController _nameController = TextEditingController();
-  bool _showAddForm = false;
-  String? _errorText;
+  final _name = TextEditingController();
+  bool _adding = false;
+  String? _error;
 
   @override
   void dispose() {
-    _nameController.dispose();
+    _name.dispose();
     super.dispose();
   }
 
-  void _handleAddAndSwitch() {
-    final name = _nameController.text.trim();
+  void _toggleForm() {
+    setState(() {
+      _adding = !_adding;
+      _name.clear();
+      _error = null;
+    });
+  }
+
+  void _add() {
+    final name = _name.text.trim();
     if (name.isEmpty) {
-      setState(() => _errorText = 'Please enter a name');
+      setState(() => _error = 'Enter a name.');
       return;
     }
-
-    final isDuplicate = widget.state.bill.people.any(
+    if (widget.state.bill.people.any(
       (p) => normalizeName(p.name) == normalizeName(name),
-    );
-    if (isDuplicate) {
-      setState(() => _errorText = '“$name” is already in this bill');
+    )) {
+      setState(() => _error = 'This person is already on the bill.');
       return;
     }
-
     widget.state.addPerson(name, switchTo: true);
-    Navigator.of(context).pop();
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content:
-            Text('Switched profile to $name. Your part is now highlighted!'),
-        backgroundColor: AppColors.mintSage,
-      ),
-    );
+    _toggleForm();
   }
 
   @override
-  Widget build(BuildContext context) {
-    final bill = widget.state.bill;
-    final preview = widget.state.preview;
-    final currency = bill.currency;
-    final active = widget.state.activePerson;
-    final people = bill.people;
-
-    return Padding(
-      padding: EdgeInsets.only(
-        left: 20,
-        right: 20,
-        top: 20,
-        bottom: MediaQuery.of(context).viewInsets.bottom + 24,
+  Widget build(BuildContext context) => Theme(
+    data: accountTheme,
+    child: Material(
+      color: _cream,
+      child: SafeArea(
+        top: false,
+        child: SingleChildScrollView(
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+          padding: EdgeInsets.fromLTRB(
+            18,
+            10,
+            18,
+            MediaQuery.viewInsetsOf(context).bottom + 16,
+          ),
+          child: ListenableBuilder(
+            listenable: widget.state,
+            builder: (_, _) => _body(),
+          ),
+        ),
       ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          // Drag handle
-          Center(
-            child: Container(
-              width: 40,
-              height: 4,
-              decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.25),
-                borderRadius: BorderRadius.circular(2),
-              ),
+    ),
+  );
+
+  Widget _body() {
+    final state = widget.state;
+    final count = state.bill.people.length;
+    final active = state.activePerson;
+    final currency = state.bill.currency;
+    final preview = state.preview;
+    const summary = TextStyle(
+      fontSize: 12,
+      fontWeight: FontWeight.w600,
+      color: Color(0xff544f44),
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Center(
+          child: Container(
+            width: 36,
+            height: 4,
+            decoration: BoxDecoration(
+              color: const Color(0xffd3ccbf),
+              borderRadius: BorderRadius.circular(6),
             ),
           ),
-          const SizedBox(height: 16),
-
-          // Header
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Expanded(
-                child: Row(
-                  children: [
-                    Container(
-                      width: 36,
-                      height: 36,
-                      decoration: BoxDecoration(
-                        color: AppColors.electricIris.withValues(alpha: 0.15),
-                        shape: BoxShape.circle,
-                      ),
-                      child: const Icon(
-                        Icons.switch_account_rounded,
-                        color: AppColors.electricIris,
-                        size: 20,
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text(
-                            'MULTI-LOGIN & SWITCH USER',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontSize: 13,
-                              fontWeight: FontWeight.w900,
-                              letterSpacing: 0.8,
-                            ),
-                          ),
-                          Text(
-                            'Select who you are to highlight your personal share',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: Colors.white.withValues(alpha: 0.65),
-                              fontSize: 11,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              IconButton(
-                icon: const Icon(Icons.close_rounded, color: Colors.white70),
-                onPressed: () => Navigator.of(context).pop(),
-              ),
-            ],
-          ),
-
-          const SizedBox(height: 16),
-
-          // People list
-          ConstrainedBox(
-            constraints: const BoxConstraints(maxHeight: 340),
-            child: people.isEmpty
-                ? const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 24),
-                    child: Center(
-                      child: Text(
-                        'No participants in this bill yet. Add one below!',
-                        style: TextStyle(
-                            color: AppColors.textSecondary, fontSize: 13),
-                      ),
-                    ),
-                  )
-                : ListView.separated(
-                    shrinkWrap: true,
-                    itemCount: people.length,
-                    separatorBuilder: (_, _) => const SizedBox(height: 8),
-                    itemBuilder: (context, index) {
-                      final person = people[index];
-                      final isSelected = active?.id == person.id;
-                      final pRes = preview.people[person.id];
-                      final share = pRes?.share ?? 0;
-                      final paid = person.paidAmount;
-                      final net = pRes?.net ?? (paid - share);
-
-                      return UserSwitcherProfileCard(
-                        person: person,
-                        isSelected: isSelected,
-                        share: share,
-                        paid: paid,
-                        net: net,
-                        currency: currency,
-                        onTap: () {
-                          widget.state.setActivePerson(person.id);
-                          Navigator.of(context).pop();
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text(
-                                  'Switched profile to ${person.name}. Highlighting your data!'),
-                              backgroundColor: AppColors.electricIris,
-                              duration: const Duration(seconds: 2),
-                            ),
-                          );
-                        },
-                      );
-                    },
-                  ),
-          ),
-
-          const SizedBox(height: 16),
-
-          // Add New Profile Section
-          if (!_showAddForm) ...[
-            OutlinedButton(
-              style: OutlinedButton.styleFrom(
-                foregroundColor: Colors.white,
-                side: const BorderSide(color: AppColors.border),
-                padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 12),
-                shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14)),
-              ),
-              onPressed: () => setState(() => _showAddForm = true),
-              child: const Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                mainAxisSize: MainAxisSize.min,
+        ),
+        const SizedBox(height: 18),
+        Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Icon(Icons.person_add_rounded, size: 18),
-                  SizedBox(width: 8),
-                  Flexible(
-                    child: Text(
-                      'Add Person Profile & Switch',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontWeight: FontWeight.w700),
+                  Text(
+                    'VIEW AS  /  $count ${count == 1 ? 'PERSON' : 'PEOPLE'}',
+                    style: typewriter.copyWith(
+                      color: const Color(0xff973a20),
+                      fontSize: 10,
+                      letterSpacing: 1.6,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    _adding ? 'Add a person' : 'Pick your ticket',
+                    style: const TextStyle(
+                      fontFamily: 'LedgerItalic',
+                      fontSize: 31,
+                      fontWeight: FontWeight.w600,
+                      height: 1.12,
+                      letterSpacing: -1,
+                      color: ink,
                     ),
                   ),
                 ],
               ),
             ),
-          ] else ...[
-            UserSwitcherAddForm(
-              controller: _nameController,
-              errorText: _errorText,
-              onCancel: () => setState(() {
-                _showAddForm = false;
-                _errorText = null;
-              }),
-              onSubmit: _handleAddAndSwitch,
+            IconButton(
+              tooltip: 'Close',
+              onPressed: () => Navigator.pop(context),
+              icon: const CircleAvatar(
+                radius: 17,
+                backgroundColor: Color(0xffeee9df),
+                child: Icon(Icons.close_rounded, color: ink, size: 18),
+              ),
             ),
           ],
+        ),
+        const SizedBox(height: 22),
+        if (_adding)
+          UserSwitcherAddForm(
+            controller: _name,
+            errorText: _error,
+            onCancel: _toggleForm,
+            onSubmit: _add,
+          )
+        else ...[
+          if (active == null)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 20),
+              child: Text(
+                'Add the first person to this bill.',
+                textAlign: TextAlign.center,
+              ),
+            )
+          else ...[
+            _TicketRail(state: state, preview: preview),
+            const SizedBox(height: 18),
+            Semantics(
+              liveRegion: true,
+              child: Wrap(
+                alignment: WrapAlignment.center,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 6,
+                runSpacing: 5,
+                children: [
+                  Text(
+                    active.name,
+                    style: const TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w900,
+                      color: ink,
+                    ),
+                  ),
+                  if (active.paidAmount > 0)
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 7,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xffffdc85),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: const Text(
+                        'Payer',
+                        style: TextStyle(
+                          color: Color(0xff543304),
+                          fontSize: 11,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                  Text(
+                    'Share ${formatMoney(preview.people[active.id]?.share ?? 0, currency)}',
+                    style: summary,
+                  ),
+                  if (active.paidAmount > 0)
+                    Text(
+                      '· Paid ${formatMoney(active.paidAmount, currency)}',
+                      style: summary,
+                    ),
+                ],
+              ),
+            ),
+          ],
+          const SizedBox(height: 18),
+          FilledButton.icon(
+            style: FilledButton.styleFrom(
+              backgroundColor: ink,
+              foregroundColor: Colors.white,
+              minimumSize: const Size(44, 50),
+            ),
+            onPressed: _toggleForm,
+            icon: const Icon(Icons.person_add_alt_1_outlined, size: 20),
+            label: const Text('Add a person'),
+          ),
         ],
-      ),
+      ],
+    );
+  }
+}
+
+class _TicketRail extends StatefulWidget {
+  const _TicketRail({required this.state, required this.preview});
+  final CalculationResult preview;
+  final BillState state;
+  @override
+  State<_TicketRail> createState() => _TicketRailState();
+}
+
+class _TicketRailState extends State<_TicketRail> {
+  ScrollController? _scroll;
+
+  @override
+  void dispose() {
+    _scroll?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = widget.state;
+    final people = state.bill.people;
+    final active = state.activePersonId;
+    final preview = widget.preview;
+    final scale = math.max(
+      1.0,
+      MediaQuery.textScalerOf(context).scale(16) / 16,
+    );
+    final reduced = MediaQuery.disableAnimationsOf(context);
+    return LayoutBuilder(
+      builder: (context, box) {
+        const gap = 8.0;
+        final width = box.maxWidth;
+        // Leave a glimpse of the next ticket whenever more guests can be swiped in.
+        final minWidth = 88 * scale;
+        final slots = math.max(
+          1,
+          math.min(3, ((width + gap) / (minWidth + gap)).floor()),
+        );
+        final scrolls = people.length > slots;
+        final visible = scrolls ? slots - .32 : people.length.toDouble();
+        final stride = math.min(
+          (width + gap) / visible,
+          math.min(width + gap, 148 * scale),
+        );
+        final railWidth = math.min(width, stride * people.length - gap);
+        double offset(int i) =>
+            (stride * (i + .5) - (railWidth + gap) / 2).clamp(
+              0.0,
+              math.max(0.0, stride * people.length - gap - railWidth),
+            );
+        final selected = people.indexWhere((p) => p.id == active);
+        final controller = _scroll ??= ScrollController(
+          initialScrollOffset: offset(selected),
+          keepScrollOffset: false,
+        );
+        return Center(
+          child: SizedBox(
+            width: railWidth,
+            height: 201 + 100 * (scale - 1),
+            child: ListView.separated(
+              controller: controller,
+              scrollDirection: Axis.horizontal,
+              itemCount: people.length,
+              separatorBuilder: (_, _) => const SizedBox(width: gap),
+              itemBuilder: (ctx, index) {
+                final person = people[index];
+                final res = preview.people[person.id];
+                return SizedBox(
+                  width: stride - gap,
+                  child: UserSwitcherProfileCard(
+                    key: ValueKey(person.id),
+                    person: person,
+                    index: index,
+                    isSelected: active == person.id,
+                    share: res?.share ?? 0,
+                    paid: person.paidAmount,
+                    net: res?.net ?? person.paidAmount,
+                    currency: state.bill.currency,
+                    onTap: () {
+                      state.setActivePerson(person.id);
+                      if (scrolls) {
+                        if (reduced) {
+                          controller.jumpTo(offset(index));
+                        } else {
+                          controller.animateTo(
+                            offset(index),
+                            duration: const Duration(milliseconds: 250),
+                            curve: Curves.easeOutCubic,
+                          );
+                        }
+                      }
+                    },
+                  ),
+                );
+              },
+            ),
+          ),
+        );
+      },
     );
   }
 }

@@ -3,12 +3,13 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../models/split_types.dart';
 
 class StorageService {
-  static const String _draftKey = 'splitledger.draft.v1';
-  static const String _historyKey = 'splitledger.history.v1';
-  static const String _settingsKey = 'splitledger.settings.v1';
-  static const String _activePersonKey = 'splitledger.active_person.v1';
+  String get _draftKey => 'splitledger.draft.v1$scope';
+  String get _historyKey => 'splitledger.history.v1$scope';
+  String get _settingsKey => 'splitledger.settings.v1$scope';
+  String get _activePersonKey => 'splitledger.active_person.v1$scope';
   static const int _maxHistoryEntries = 50;
 
+  String scope = '';
   final SharedPreferences _prefs;
 
   StorageService(this._prefs);

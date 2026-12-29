@@ -60,6 +60,11 @@ extension BillStateMutators on BillState {
   void addPerson(String name, {String? photo, bool switchTo = false}) {
     final trimmed = name.trim();
     if (trimmed.isEmpty) return;
+    if (_bill.people.any(
+      (p) => normalizeName(p.name) == normalizeName(trimmed),
+    )) {
+      return;
+    }
     final finalPhoto = (photo != null && photo.trim().isNotEmpty)
         ? photo.trim()
         : getRandomAvatarForName(trimmed);
@@ -69,7 +74,19 @@ extension BillStateMutators on BillState {
       paidAmount: 0,
       photo: finalPhoto,
     );
-    _bill = _bill.copyWith(people: [..._bill.people, newPerson]);
+    // A whole-group equal split follows membership. Subsets and custom splits stay fixed.
+    final people = [..._bill.people, newPerson];
+    final items = _bill.items.map((item) {
+      final a = item.allocation;
+      if (a.mode != SplitMode.equal ||
+          !_bill.people.every((p) => a.participantIds.contains(p.id))) {
+        return item;
+      }
+      return item.copyWith(
+        allocation: Allocation.equal(people.map((p) => p.id).toList()),
+      );
+    }).toList();
+    _bill = _bill.copyWith(people: people, items: items);
     if (switchTo) {
       _activePersonId = newPerson.id;
       _storage.saveActivePersonId(newPerson.id);
@@ -105,6 +122,15 @@ extension BillStateMutators on BillState {
     }
     _bill = _bill.copyWith(
       people: _bill.people.where((p) => p.id != personId).toList(),
+      headTailPreferences: {...?_bill.headTailPreferences}
+        ..removeWhere((k, v) => k == personId || v == personId),
+      adjustments: [
+        for (final a in _bill.adjustments)
+          if (a.shares == null)
+            a
+          else
+            a.copyWith(shares: {...?a.shares}..remove(personId)),
+      ],
       items: _bill.items.map((item) {
         return item.copyWith(
           allocation: allocationWithoutPerson(item.allocation, personId),
@@ -142,23 +168,21 @@ extension BillStateMutators on BillState {
   void splitEqualPaid() {
     if (_bill.people.isEmpty) return;
     final total = preview.billTotal;
-    final share = (total / _bill.people.length).round();
-    int running = 0;
-    final updated = _bill.people.asMap().entries.map((entry) {
-      final idx = entry.key;
-      final p = entry.value;
-      if (idx == _bill.people.length - 1) {
-        return p.copyWith(paidAmount: (total - running).clamp(0, total));
-      } else {
-        running += share;
-        return p.copyWith(paidAmount: share);
-      }
-    }).toList();
-    _bill = _bill.copyWith(people: updated);
+    if (total < 0) return;
+    final parts = distributeEvenly(total, _bill.people.length);
+    _bill = _bill.copyWith(
+      people: [
+        for (final (i, p) in _bill.people.indexed)
+          p.copyWith(paidAmount: parts[i]),
+      ],
+    );
     _touch();
   }
 
   void setSingleHeadPayer(String personId) {
+    if (!_bill.people.any((p) => p.id == personId) || preview.billTotal < 0) {
+      return;
+    }
     final total = preview.billTotal;
     _bill = _bill.copyWith(
       people: _bill.people.map((p) {
@@ -171,26 +195,43 @@ extension BillStateMutators on BillState {
   void autoBalanceToFirstPerson() {
     if (_bill.people.isEmpty) return;
     final total = preview.billTotal;
-    final currentPaid =
-        _bill.people.fold<int>(0, (sum, p) => sum + p.paidAmount);
+    final currentPaid = _bill.people.fold<int>(
+      0,
+      (sum, p) => sum + p.paidAmount,
+    );
     final diff = total - currentPaid;
     if (diff == 0) return;
 
-    final first = _bill.people.first;
-    final newAmount = (first.paidAmount + diff).clamp(0, 1000000000000);
-    _bill = _bill.copyWith(
-      people: _bill.people.map((p) {
-        if (p.id == first.id) {
-          return p.copyWith(paidAmount: newAmount);
-        }
-        return p;
-      }).toList(),
-    );
+    if (total < 0) return;
+    var remaining = diff;
+    final people = _bill.people.map((p) {
+      final delta = remaining < -p.paidAmount ? -p.paidAmount : remaining;
+      remaining -= delta;
+      return p.copyWith(paidAmount: p.paidAmount + delta);
+    }).toList();
+    _bill = _bill.copyWith(people: people);
     _touch();
   }
 
   void addAdjustment(Adjustment adjustment) {
     _bill = _bill.copyWith(adjustments: [..._bill.adjustments, adjustment]);
+    _touch();
+  }
+
+  void setBill(Bill newBill) {
+    _bill = newBill;
+    _touch();
+  }
+
+  void setVaultFile(BillVaultFile? vaultFile) {
+    _bill = _bill.copyWith(vaultFile: vaultFile);
+    _touch();
+  }
+
+  void updatePerson(String personId, Person updated) {
+    _bill = _bill.copyWith(
+      people: _bill.people.map((p) => p.id == personId ? updated : p).toList(),
+    );
     _touch();
   }
 
@@ -200,15 +241,19 @@ extension BillStateMutators on BillState {
     AdjustmentKind? kind,
     AdjustmentMethod? method,
     double? value,
+    Map<String, double>? shares,
+    Adjustment? adjustment,
   }) {
     _bill = _bill.copyWith(
       adjustments: _bill.adjustments.map((adj) {
         if (adj.id != adjustmentId) return adj;
+        if (adjustment != null) return adjustment;
         return adj.copyWith(
           label: label ?? adj.label,
           kind: kind ?? adj.kind,
           method: method ?? adj.method,
           value: value ?? adj.value,
+          shares: shares,
         );
       }).toList(),
     );
@@ -217,8 +262,9 @@ extension BillStateMutators on BillState {
 
   void removeAdjustment(String adjustmentId) {
     _bill = _bill.copyWith(
-      adjustments:
-          _bill.adjustments.where((adj) => adj.id != adjustmentId).toList(),
+      adjustments: _bill.adjustments
+          .where((adj) => adj.id != adjustmentId)
+          .toList(),
     );
     _touch();
   }
@@ -228,6 +274,7 @@ extension BillStateMutators on BillState {
     required List<Person> people,
     required List<Adjustment> adjustments,
     Map<String, int>? headPayers,
+    Map<String, String>? headTailPreferences,
     String? billName,
     String? date,
     String? invoiceNumber,
@@ -253,9 +300,22 @@ extension BillStateMutators on BillState {
     }
 
     final nextItems = replaceExistingItems ? items : [..._bill.items, ...items];
-    final nextAdjustments = replaceExistingItems
+    // Keep each receipt's tax base separate, including when appending a third bill.
+    List<Adjustment> scoped(
+      List<Adjustment> entries,
+      List<ProductItem> lines,
+    ) => [
+      for (final a in entries)
+        a.itemIds == null
+            ? a.copyWith(itemIds: lines.map((t) => t.id).toList())
+            : a,
+    ];
+    final nextAdjustments = replaceExistingItems || _bill.items.isEmpty
         ? adjustments
-        : [..._bill.adjustments, ...adjustments];
+        : [
+            ...scoped(_bill.adjustments, _bill.items),
+            ...scoped(adjustments, items),
+          ];
 
     _bill = _bill.copyWith(
       name: (billName != null && billName.isNotEmpty) ? billName : _bill.name,
@@ -264,6 +324,7 @@ extension BillStateMutators on BillState {
       people: nextPeople,
       items: nextItems,
       adjustments: nextAdjustments,
+      headTailPreferences: headTailPreferences,
     );
     _touch();
   }

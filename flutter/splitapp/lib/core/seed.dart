@@ -42,7 +42,7 @@ Bill createSampleBill() {
       Person(
         id: mayaId,
         name: 'Maya',
-        paidAmount: 246000,
+        paidAmount: 269300,
         photo: 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=150&auto=format&fit=crop&q=80',
       ),
       Person(

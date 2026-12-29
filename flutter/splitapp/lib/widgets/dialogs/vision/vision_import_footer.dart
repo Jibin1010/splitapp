@@ -28,29 +28,33 @@ class VisionImportFooter extends StatelessWidget {
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: AppColors.border),
       ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Checkbox(
-                value: replaceItems,
-                onChanged: (val) => onToggleReplace(val ?? true),
-                activeColor: AppColors.mintSage,
-              ),
-              const Text(
+          Material(
+            color: Colors.transparent,
+            child: CheckboxListTile(
+              contentPadding: EdgeInsets.zero,
+              value: replaceItems,
+              onChanged: (value) => onToggleReplace(value ?? true),
+              activeColor: AppColors.mintSage,
+              checkColor: Colors.black,
+              title: const Text(
                 'Replace current products',
-                style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                style: TextStyle(fontSize: 13),
               ),
-            ],
+            ),
           ),
-          Row(
-            mainAxisSize: MainAxisSize.min,
+          Wrap(
+            alignment: WrapAlignment.end,
+            runSpacing: 6,
             children: [
               TextButton(
                 onPressed: onCancel,
-                child: const Text('Cancel', style: TextStyle(color: AppColors.textMuted, fontSize: 13)),
+                child: const Text(
+                  'Cancel',
+                  style: TextStyle(color: AppColors.textMuted, fontSize: 13),
+                ),
               ),
               const SizedBox(width: 8),
               ElevatedButton.icon(
@@ -59,18 +63,29 @@ class VisionImportFooter extends StatelessWidget {
                     ? const SizedBox(
                         width: 14,
                         height: 14,
-                        child: CircularProgressIndicator(strokeWidth: 2, color: Colors.black),
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.black,
+                        ),
                       )
                     : const Icon(Icons.check_circle_rounded, size: 16),
                 label: Text(
-                  isImporting ? 'Importing...' : 'Import to Bill Split',
-                  style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+                  isImporting ? 'Importing...' : 'Import items',
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w700,
+                    fontSize: 13,
+                  ),
                 ),
                 style: ElevatedButton.styleFrom(
                   backgroundColor: AppColors.mintSage,
                   foregroundColor: Colors.black,
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 10,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
                 ),
               ),
             ],

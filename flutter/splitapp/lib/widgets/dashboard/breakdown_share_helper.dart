@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:share_plus/share_plus.dart';
 import '../../core/money.dart';
 import '../../models/split_types.dart';
 import '../../theme/app_theme.dart';
 
 Future<void> copyBreakdownSummaryToClipboard(
   BuildContext context, {
+  bool nativeShare = false,
   required Bill bill,
   required CalculationResult preview,
 }) async {
@@ -32,8 +34,10 @@ Future<void> copyBreakdownSummaryToClipboard(
   for (final person in bill.people) {
     final pRes = preview.people[person.id];
     final share = pRes?.share ?? 0;
-    final itemsShare =
-        (pRes?.itemContributions.values ?? []).fold<int>(0, (a, b) => a + b);
+    final itemsShare = (pRes?.itemContributions.values ?? []).fold<int>(
+      0,
+      (a, b) => a + b,
+    );
     final taxShare = bill.adjustments.fold<int>(0, (sum, adj) {
       return sum + (preview.adjustmentAllocations[adj.id]?[person.id] ?? 0);
     });
@@ -54,17 +58,29 @@ Future<void> copyBreakdownSummaryToClipboard(
     lines.add('*Settlements:*');
     for (final s in preview.settlements) {
       final from = bill.people
-          .firstWhere((p) => p.id == s.fromPersonId,
-              orElse: () => Person(id: s.fromPersonId, name: 'Someone'))
+          .firstWhere(
+            (p) => p.id == s.fromPersonId,
+            orElse: () => Person(id: s.fromPersonId, name: 'Someone'),
+          )
           .name;
       final to = bill.people
-          .firstWhere((p) => p.id == s.toPersonId,
-              orElse: () => Person(id: s.toPersonId, name: 'Someone'))
+          .firstWhere(
+            (p) => p.id == s.toPersonId,
+            orElse: () => Person(id: s.toPersonId, name: 'Someone'),
+          )
           .name;
       lines.add('👉 $from pays $to ${formatMoney(s.amount, currency)}');
     }
   }
 
+  if (nativeShare) {
+    final box = context.findRenderObject() as RenderBox;
+    await Share.share(
+      lines.join('\n'),
+      sharePositionOrigin: box.localToGlobal(Offset.zero) & box.size,
+    );
+    return;
+  }
   await Clipboard.setData(ClipboardData(text: lines.join('\n')));
 
   if (context.mounted) {

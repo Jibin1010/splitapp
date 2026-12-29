@@ -10,7 +10,13 @@ import {
   getLatestPendingChallengeByTelegramUser,
   associateTelegramUserWithChallenge,
   cancelPhoneVerificationChallenge,
+  cancelPendingPhoneChallengesByPhone,
   processPhoneVerificationComparison,
+  recordIdentityVerification,
+  getVerificationEventByChallengeId,
+  TELEGRAM_NOT_LINKED_TITLE,
+  TELEGRAM_NOT_LINKED_BODY,
+  type VerificationEventRecord,
 } from '@/lib/supabase/db'
 
 const isTestEnv = process.env.NODE_ENV === 'test' && !process.env.TEST_WITH_LIVE_DB
@@ -49,6 +55,8 @@ export interface VerificationChallengeEntity {
   verifiedAt: Date | null
   createdAt: Date
   identityId?: string | null
+  failureCode?: string | null
+  failureReason?: string | null
 }
 
 export interface WebhookEventEntity {
@@ -67,7 +75,10 @@ const globalStorage = globalThis as unknown as {
   __pv_webhooks?: Map<string, WebhookEventEntity>
   __pv_attached_phones?: Map<string, string>
   __pv_identity_phones?: Map<string, string>
+  __pv_telegram_accounts?: Map<number, string>
+  __pv_identity_telegram?: Map<string, number>
   __pv_primary_accounts?: Map<string, { email: string; provider: 'google' | 'email' }>
+  __pv_verification_events?: VerificationEventRecord[]
 }
 
 if (!globalStorage.__pv_users) globalStorage.__pv_users = new Map()
@@ -75,14 +86,43 @@ if (!globalStorage.__pv_challenges) globalStorage.__pv_challenges = new Map()
 if (!globalStorage.__pv_webhooks) globalStorage.__pv_webhooks = new Map()
 if (!globalStorage.__pv_attached_phones) globalStorage.__pv_attached_phones = new Map()
 if (!globalStorage.__pv_identity_phones) globalStorage.__pv_identity_phones = new Map()
+if (!globalStorage.__pv_telegram_accounts) globalStorage.__pv_telegram_accounts = new Map()
+if (!globalStorage.__pv_identity_telegram) globalStorage.__pv_identity_telegram = new Map()
 if (!globalStorage.__pv_primary_accounts) globalStorage.__pv_primary_accounts = new Map()
+if (!globalStorage.__pv_verification_events) globalStorage.__pv_verification_events = []
 
 const users = globalStorage.__pv_users
 const challenges = globalStorage.__pv_challenges
 const webhooks = globalStorage.__pv_webhooks
 const attachedPhones = globalStorage.__pv_attached_phones
 const identityPhones = globalStorage.__pv_identity_phones
+const telegramAccounts = globalStorage.__pv_telegram_accounts
+const identityTelegram = globalStorage.__pv_identity_telegram
 const primaryAccounts = globalStorage.__pv_primary_accounts
+const verificationEvents = globalStorage.__pv_verification_events
+
+function formatLocalTimestamp(now = new Date(), timeZone = 'Asia/Kolkata'): string {
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: false,
+  }).formatToParts(now)
+  const getNum = (type: string) => Number(parts.find((p) => p.type === type)?.value || '0')
+  const pad2 = (n: number) => String(n).padStart(2, '0')
+  const ms = now.getMilliseconds()
+  const year = getNum('year')
+  const month = getNum('month')
+  const day = getNum('day')
+  const hour = getNum('hour') % 24
+  const minute = getNum('minute')
+  const second = getNum('second')
+  return `${year}-${pad2(month)}-${pad2(day)} ${pad2(hour)}:${pad2(minute)}:${pad2(second)}.${String(ms).padStart(3, '0')}`
+}
 
 export const VerificationRepository = {
   // --- Challenges ---
@@ -90,7 +130,7 @@ export const VerificationRepository = {
     // 1. In-memory save
     challenges.set(challenge.id, { ...challenge })
 
-    // 2. Persist to Supabase DB (non-blocking / resilient to network)
+    // 2. Persist to Supabase DB
     if (!isTestEnv) {
       try {
         await createPhoneVerificationChallenge({
@@ -103,6 +143,9 @@ export const VerificationRepository = {
           identityId: challenge.identityId || challenge.userId || undefined,
         })
       } catch (err) {
+        if (process.env.NODE_ENV === 'production') {
+          throw err
+        }
         console.warn('Database save warning (using memory storage):', (err as any)?.message)
       }
     }
@@ -134,12 +177,20 @@ export const VerificationRepository = {
             verifiedAt: dbRow.verified_at ? new Date(dbRow.verified_at) : null,
             createdAt: new Date(dbRow.created_at),
             identityId: dbRow.identity_id || null,
+            failureCode: dbRow.failure_code || null,
+            failureReason: dbRow.failure_reason || null,
+          }
+          if (entity.status === 'PENDING' && new Date() > entity.expiresAt) {
+            entity.status = 'EXPIRED'
           }
           challenges.set(id, entity)
           return entity
         }
-      } catch {
-        // Fallback to memory
+        if (process.env.NODE_ENV === 'production') {
+          return null
+        }
+      } catch (err) {
+        if (process.env.NODE_ENV === 'production') throw err
       }
     }
 
@@ -168,13 +219,14 @@ export const VerificationRepository = {
 
     if (!isTestEnv) {
       try {
-        await associateTelegramUserWithChallenge({
+        const updated = await associateTelegramUserWithChallenge({
           challengeId,
           telegramUserId,
           telegramUsername,
         })
-        return true
-      } catch {
+        return Boolean(updated || memoryItem)
+      } catch (err) {
+        if (process.env.NODE_ENV === 'production') throw err
         return Boolean(memoryItem)
       }
     }
@@ -202,9 +254,15 @@ export const VerificationRepository = {
             verifiedAt: dbRow.verified_at ? new Date(dbRow.verified_at) : null,
             createdAt: new Date(dbRow.created_at),
             identityId: dbRow.identity_id || null,
+            failureCode: dbRow.failure_code || null,
+            failureReason: dbRow.failure_reason || null,
           }
         }
-      } catch {
+        if (process.env.NODE_ENV === 'production') {
+          return null
+        }
+      } catch (err) {
+        if (process.env.NODE_ENV === 'production') throw err
         // Memory fallback
       }
     }
@@ -234,6 +292,9 @@ export const VerificationRepository = {
   }): Promise<{
     success: boolean
     matches: boolean
+    conflict?: boolean
+    errorCode?: string
+    error?: string
     status: ChallengeStatus
     attempts: number
     claimedE164?: string
@@ -256,6 +317,8 @@ export const VerificationRepository = {
             c.numbersMatch = isMatch
             c.attempts = currentAttempts
             c.status = (dbRes.status as ChallengeStatus) || (isMatch ? 'VERIFIED' : 'MISMATCH_REJECTED')
+            c.failureCode = dbRes.errorCode || null
+            c.failureReason = dbRes.error || null
             if (isMatch) c.verifiedAt = new Date()
             if (dbRes.identityId) c.identityId = dbRes.identityId
             challenges.set(params.challengeId, c)
@@ -264,6 +327,9 @@ export const VerificationRepository = {
           return {
             success: isMatch,
             matches: isMatch,
+            conflict: Boolean(dbRes.conflict),
+            errorCode: dbRes.errorCode,
+            error: dbRes.error,
             status: (dbRes.status as ChallengeStatus) || (isMatch ? 'VERIFIED' : 'MISMATCH_REJECTED'),
             attempts: currentAttempts,
             claimedE164: dbRes.claimedE164,
@@ -271,7 +337,8 @@ export const VerificationRepository = {
             identityId: dbRes.identityId,
           }
         }
-      } catch {
+      } catch (err) {
+        if (process.env.NODE_ENV === 'production') throw err
         // Fall through to memory logic
       }
     }
@@ -296,8 +363,174 @@ export const VerificationRepository = {
     c.numbersMatch = matches
 
     if (matches) {
-      c.status = 'VERIFIED'
-      c.verifiedAt = new Date()
+      const cleanDigits = params.actualSenderE164.replace(/[^0-9+]/g, '')
+      const phoneOwner = attachedPhones.get(cleanDigits) || null
+      const tgOwner =
+        params.telegramUserId !== undefined ? telegramAccounts.get(params.telegramUserId) || null : null
+
+      if (c.identityId) {
+        const existingPhone = identityPhones.get(c.identityId)
+        const existingTg = identityTelegram.get(c.identityId)
+        if (existingPhone && existingPhone !== cleanDigits) {
+          c.status = 'CANCELLED'
+          c.numbersMatch = false
+          c.failureCode = 'ACCOUNT_ALREADY_HAS_PHONE'
+          c.failureReason = `Your account already has phone number ${existingPhone} attached. Remove it in Profile Settings first.`
+          challenges.set(c.id, c)
+          return {
+            success: false,
+            matches: false,
+            conflict: true,
+            errorCode: c.failureCode,
+            error: c.failureReason,
+            status: c.status,
+            attempts: c.attempts,
+            claimedE164: claimed,
+            actualE164: params.actualSenderE164,
+            identityId: null,
+          }
+        }
+        if (existingTg !== undefined && params.telegramUserId !== undefined && existingTg !== params.telegramUserId) {
+          c.status = 'CANCELLED'
+          c.numbersMatch = false
+          c.failureCode = 'ACCOUNT_ALREADY_HAS_TELEGRAM'
+          c.failureReason =
+            'This account already has a different Telegram account linked. Remove it in Profile Settings first.'
+          challenges.set(c.id, c)
+          return {
+            success: false,
+            matches: false,
+            conflict: true,
+            errorCode: c.failureCode,
+            error: c.failureReason,
+            status: c.status,
+            attempts: c.attempts,
+            claimedE164: claimed,
+            actualE164: params.actualSenderE164,
+            identityId: null,
+          }
+        }
+        if (tgOwner && tgOwner !== c.identityId) {
+          c.status = 'CANCELLED'
+          c.numbersMatch = false
+          c.failureCode = 'TELEGRAM_ALREADY_LINKED'
+          c.failureReason =
+            'This Telegram account is already linked to another SplitLedger user. One Telegram identity cannot belong to two users.'
+          challenges.set(c.id, c)
+          return {
+            success: false,
+            matches: false,
+            conflict: true,
+            errorCode: c.failureCode,
+            error: c.failureReason,
+            status: c.status,
+            attempts: c.attempts,
+            claimedE164: claimed,
+            actualE164: params.actualSenderE164,
+            identityId: null,
+          }
+        }
+        if (phoneOwner && phoneOwner !== c.identityId) {
+          const isPrimary = Boolean(primaryAccounts.get(phoneOwner))
+          c.status = 'CANCELLED'
+          c.numbersMatch = false
+          c.failureCode = isPrimary ? 'PHONE_ALREADY_CONNECTED_TO_GOOGLE' : 'TELEGRAM_ALREADY_LINKED'
+          c.failureReason = isPrimary
+            ? `This phone number (${cleanDigits}) is already attached to another account. One phone number cannot be connected to two Google accounts — remove it from that account's Profile Settings first.`
+            : 'This Telegram/phone number is already linked to another SplitLedger user.'
+          challenges.set(c.id, c)
+          return {
+            success: false,
+            matches: false,
+            conflict: true,
+            errorCode: c.failureCode,
+            error: c.failureReason,
+            status: c.status,
+            attempts: c.attempts,
+            claimedE164: claimed,
+            actualE164: params.actualSenderE164,
+            identityId: null,
+          }
+        }
+
+        // Link verified phone + Telegram onto authenticated Google user
+        attachedPhones.set(cleanDigits, c.identityId)
+        identityPhones.set(c.identityId, cleanDigits)
+        if (params.telegramUserId !== undefined) {
+          telegramAccounts.set(params.telegramUserId, c.identityId)
+          identityTelegram.set(c.identityId, params.telegramUserId)
+        }
+        c.status = 'VERIFIED'
+        c.verifiedAt = new Date()
+      } else {
+        // Unauthenticated Telegram login -> strictly lookup only! Never auto-register!
+        if (tgOwner && phoneOwner && tgOwner !== phoneOwner) {
+          c.status = 'CANCELLED'
+          c.numbersMatch = false
+          c.failureCode = 'TELEGRAM_IDENTITY_CONFLICT'
+          c.failureReason = 'This Telegram account and phone number belong to different SplitLedger users.'
+          challenges.set(c.id, c)
+          return {
+            success: false,
+            matches: false,
+            conflict: true,
+            errorCode: c.failureCode,
+            error: c.failureReason,
+            status: c.status,
+            attempts: c.attempts,
+            claimedE164: claimed,
+            actualE164: params.actualSenderE164,
+            identityId: null,
+          }
+        }
+        const resolvedId = tgOwner || phoneOwner
+        if (!resolvedId) {
+          c.status = 'CANCELLED'
+          c.numbersMatch = false
+          c.failureCode = 'TELEGRAM_NOT_LINKED'
+          c.failureReason = TELEGRAM_NOT_LINKED_BODY
+          challenges.set(c.id, c)
+          return {
+            success: false,
+            matches: false,
+            conflict: true,
+            errorCode: 'TELEGRAM_NOT_LINKED',
+            error: TELEGRAM_NOT_LINKED_BODY,
+            status: c.status,
+            attempts: c.attempts,
+            claimedE164: claimed,
+            actualE164: params.actualSenderE164,
+            identityId: null,
+          }
+        }
+        const boundTg = identityTelegram.get(resolvedId)
+        if (boundTg !== undefined && params.telegramUserId !== undefined && boundTg !== params.telegramUserId) {
+          c.status = 'CANCELLED'
+          c.numbersMatch = false
+          c.failureCode = 'TELEGRAM_ACCOUNT_MISMATCH'
+          c.failureReason = 'This phone number is linked to a different Telegram account.'
+          challenges.set(c.id, c)
+          return {
+            success: false,
+            matches: false,
+            conflict: true,
+            errorCode: c.failureCode,
+            error: c.failureReason,
+            status: c.status,
+            attempts: c.attempts,
+            claimedE164: claimed,
+            actualE164: params.actualSenderE164,
+            identityId: null,
+          }
+        }
+        if (params.telegramUserId !== undefined) {
+          telegramAccounts.set(params.telegramUserId, resolvedId)
+          identityTelegram.set(resolvedId, params.telegramUserId)
+        }
+        c.identityId = resolvedId
+        c.status = 'VERIFIED'
+        c.verifiedAt = new Date()
+      }
     } else if (c.attempts >= 3) {
       c.status = 'MAX_ATTEMPTS_EXCEEDED'
     } else {
@@ -325,6 +558,14 @@ export const VerificationRepository = {
         challenges.set(id, c)
         count++
         cancelPhoneVerificationChallenge(id).catch(() => {})
+      }
+    }
+    if (!isTestEnv) {
+      try {
+        const dbCancelled = await cancelPendingPhoneChallengesByPhone(phone)
+        count = Math.max(count, dbCancelled)
+      } catch (err) {
+        if (process.env.NODE_ENV === 'production') throw err
       }
     }
     return count
@@ -409,67 +650,83 @@ export const VerificationRepository = {
     return { ...newUser }
   },
 
-  // --- Exclusive Phone Binding & Collision Engine ---
+  // --- Exclusive Phone & Telegram Binding Engine ---
   async checkPhoneAttachment(phone: string, currentIdentityId?: string): Promise<{
     allowed: boolean
+    code?: string
+    errorTitle?: string
     error?: string
     isAttached: boolean
     isBoundToPrimaryAccount?: boolean
     primaryEmail?: string
     primaryProvider?: 'google' | 'email'
+    attachedIdentityId?: string
   }> {
     const cleanPhone = phone.replace(/[^0-9+]/g, '')
 
-    // Case 1: If logged in, check if current user already has a different phone attached
+    // Case 1: Logged-in user linking Telegram/Phone
     if (currentIdentityId) {
       const existing = identityPhones.get(currentIdentityId)
       if (existing && existing !== cleanPhone) {
         return {
           allowed: false,
+          code: 'ACCOUNT_ALREADY_HAS_PHONE',
           isAttached: true,
           error: `Your account already has phone number ${existing} attached. You must remove it in Settings before connecting a different number.`,
         }
       }
-    }
 
-    // Case 2: Check if phone is already attached to someone else
-    const ownerId = attachedPhones.get(cleanPhone)
-    if (ownerId) {
-      if (currentIdentityId && ownerId !== currentIdentityId) {
+      const ownerId = attachedPhones.get(cleanPhone)
+      if (ownerId && ownerId !== currentIdentityId) {
+        const primary = primaryAccounts.get(ownerId)
         return {
           allowed: false,
+          code: primary ? 'PHONE_ALREADY_CONNECTED_TO_GOOGLE' : 'TELEGRAM_ALREADY_LINKED',
           isAttached: true,
-          error: `This phone number (${cleanPhone}) is already attached to another account. You cannot link it until it is removed from that account's Settings.`,
+          attachedIdentityId: ownerId,
+          error: `This phone number (${cleanPhone}) is already attached to another account. One phone number cannot be connected to two Google accounts — remove it from that account's Profile Settings first.`,
         }
       }
 
-      if (!currentIdentityId) {
-        const primary = primaryAccounts.get(ownerId)
-        if (primary) {
-          const providerName = primary.provider === 'google' ? 'Google' : 'Email'
-          return {
-            allowed: false,
-            isAttached: true,
-            isBoundToPrimaryAccount: true,
-            primaryEmail: primary.email,
-            primaryProvider: primary.provider,
-            error: `This phone number (${cleanPhone}) is attached to your ${providerName} account (${primary.email}). Please sign in with ${providerName}. To use phone login, remove this number from Settings first.`,
-          }
-        }
+      return { allowed: true, isAttached: Boolean(ownerId) }
+    }
+
+    // Case 2: Unauthenticated Telegram login -> strictly lookup only!
+    const ownerId = attachedPhones.get(cleanPhone)
+    if (!ownerId) {
+      return {
+        allowed: false,
+        code: 'TELEGRAM_NOT_LINKED',
+        errorTitle: TELEGRAM_NOT_LINKED_TITLE,
+        isAttached: false,
+        error: TELEGRAM_NOT_LINKED_BODY,
       }
     }
 
-    return { allowed: true, isAttached: false }
+    const primary = primaryAccounts.get(ownerId)
+    return {
+      allowed: true,
+      isAttached: true,
+      attachedIdentityId: ownerId,
+      isBoundToPrimaryAccount: Boolean(primary),
+      primaryEmail: primary?.email,
+      primaryProvider: primary?.provider,
+    }
   },
 
   async attachPhone(
     phone: string,
     identityId: string,
-    primaryAccount?: { email: string; provider: 'google' | 'email' }
+    primaryAccount?: { email: string; provider: 'google' | 'email' },
+    telegramUserId?: number
   ): Promise<void> {
     const cleanPhone = phone.replace(/[^0-9+]/g, '')
     attachedPhones.set(cleanPhone, identityId)
     identityPhones.set(identityId, cleanPhone)
+    if (telegramUserId !== undefined) {
+      telegramAccounts.set(telegramUserId, identityId)
+      identityTelegram.set(identityId, telegramUserId)
+    }
     if (primaryAccount) {
       primaryAccounts.set(identityId, primaryAccount)
     }
@@ -481,11 +738,70 @@ export const VerificationRepository = {
       attachedPhones.delete(phone)
       identityPhones.delete(identityId)
     }
+    const tgId = identityTelegram.get(identityId)
+    if (tgId !== undefined) {
+      telegramAccounts.delete(tgId)
+      identityTelegram.delete(identityId)
+    }
     return phone || null
   },
 
   async getAttachedPhone(identityId: string): Promise<string | null> {
     return identityPhones.get(identityId) || null
+  },
+
+  async recordVerificationEvent(params: {
+    identityId: string
+    channel: 'telegram' | 'whatsapp' | 'google' | 'email'
+    challengeId?: string | null
+  }): Promise<VerificationEventRecord | null> {
+    if (!isTestEnv) {
+      try {
+        const dbEvent = await recordIdentityVerification(params)
+        if (dbEvent) return dbEvent
+      } catch (err) {
+        if (process.env.NODE_ENV === 'production') throw err
+        console.warn('Verification event DB log warning:', (err as any)?.message)
+      }
+    }
+
+    if (params.challengeId) {
+      const existing = verificationEvents.find((e) => e.challengeId === params.challengeId)
+      if (existing) return existing
+    }
+
+    const prevCount = verificationEvents.filter((e) => e.identityId === params.identityId).length
+    const nextCount = prevCount + 1
+    const action: 'ACCOUNT_CREATION' | 'VERIFICATION' =
+      prevCount === 0 ? 'ACCOUNT_CREATION' : 'VERIFICATION'
+    const now = new Date()
+    const formattedTs = formatLocalTimestamp(now)
+
+    const record: VerificationEventRecord = {
+      eventId: `evt_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+      identityId: params.identityId,
+      challengeId: params.challengeId || null,
+      channel: params.channel,
+      verificationAction: action,
+      verificationCount: nextCount,
+      verifiedTimestamp: formattedTs,
+      verifiedAt: now.toISOString(),
+    }
+    verificationEvents.push(record)
+    return record
+  },
+
+  async getVerificationEventByChallenge(challengeId: string): Promise<VerificationEventRecord | null> {
+    if (!isTestEnv) {
+      try {
+        const dbEvent = await getVerificationEventByChallengeId(challengeId)
+        if (dbEvent) return dbEvent
+        if (process.env.NODE_ENV === 'production') return null
+      } catch (err) {
+        if (process.env.NODE_ENV === 'production') throw err
+      }
+    }
+    return verificationEvents.find((e) => e.challengeId === challengeId) || null
   },
 
   async clearAll(): Promise<void> {
@@ -494,6 +810,9 @@ export const VerificationRepository = {
     webhooks.clear()
     attachedPhones.clear()
     identityPhones.clear()
+    telegramAccounts.clear()
+    identityTelegram.clear()
     primaryAccounts.clear()
+    verificationEvents.length = 0
   },
 }

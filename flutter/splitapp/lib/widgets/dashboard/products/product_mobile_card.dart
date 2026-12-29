@@ -27,8 +27,9 @@ class ProductMobileCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final bill = state.bill;
     final active = state.activePerson;
-    final userShare =
-        active != null ? state.getItemShareForActivePerson(item.id) : 0;
+    final userShare = active != null
+        ? state.getItemShareForActivePerson(item.id)
+        : 0;
     final isUserAssigned = userShare > 0;
 
     return Container(
@@ -37,7 +38,7 @@ class ProductMobileCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: isUserAssigned
             ? AppColors.surfaceElevated
-            : AppColors.surfaceElevated.withValues(alpha: 0.7),
+            : AppColors.surfaceElevated,
         borderRadius: BorderRadius.circular(12),
         border: Border.all(
           color: isUserAssigned ? AppColors.electricIris : AppColors.border,
@@ -49,7 +50,7 @@ class ProductMobileCard extends StatelessWidget {
                   color: AppColors.electricIris.withValues(alpha: 0.2),
                   blurRadius: 10,
                   offset: const Offset(0, 3),
-                )
+                ),
               ]
             : null,
       ),
@@ -61,18 +62,24 @@ class ProductMobileCard extends StatelessWidget {
             if (isUserAssigned)
               Container(
                 margin: const EdgeInsets.only(bottom: 8),
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 5,
+                ),
                 decoration: BoxDecoration(
                   color: AppColors.electricIris.withValues(alpha: 0.18),
                   borderRadius: BorderRadius.circular(8),
                   border: Border.all(
-                      color: AppColors.electricIris.withValues(alpha: 0.5)),
+                    color: AppColors.electricIris.withValues(alpha: 0.5),
+                  ),
                 ),
                 child: Row(
                   children: [
-                    const Icon(Icons.auto_awesome_rounded,
-                        size: 13, color: AppColors.electricIris),
+                    const Icon(
+                      Icons.auto_awesome_rounded,
+                      size: 13,
+                      color: AppColors.electricIris,
+                    ),
                     const SizedBox(width: 5),
                     Expanded(
                       child: Text(
@@ -110,19 +117,18 @@ class ProductMobileCard extends StatelessWidget {
                 ),
               ),
           ],
-          TextField(
-            controller: TextEditingController(text: item.name)
-              ..selection =
-                  TextSelection.collapsed(offset: item.name.length),
+          TextFormField(
+            initialValue: item.name,
+            autofocus: item.name.isEmpty,
             style: const TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w600,
-                color: AppColors.textPrimary),
+              fontSize: 14,
+              fontWeight: FontWeight.w600,
+              color: AppColors.textPrimary,
+            ),
             decoration: const InputDecoration(
               hintText: 'Product name',
               isDense: true,
-              contentPadding:
-                  EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+              contentPadding: EdgeInsets.symmetric(horizontal: 8, vertical: 6),
             ),
             onChanged: (val) => state.updateItem(item.id, name: val),
           ),
@@ -133,9 +139,13 @@ class ProductMobileCard extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text('QTY',
-                        style: TextStyle(
-                            fontSize: 10, color: AppColors.textMuted)),
+                    const Text(
+                      'QTY',
+                      style: TextStyle(
+                        fontSize: 10,
+                        color: AppColors.textMuted,
+                      ),
+                    ),
                     const SizedBox(height: 2),
                     IntInputField(
                       value: item.quantity,
@@ -151,9 +161,13 @@ class ProductMobileCard extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text('UNIT PRICE',
-                        style: TextStyle(
-                            fontSize: 10, color: AppColors.textMuted)),
+                    const Text(
+                      'UNIT PRICE',
+                      style: TextStyle(
+                        fontSize: 10,
+                        color: AppColors.textMuted,
+                      ),
+                    ),
                     const SizedBox(height: 2),
                     MoneyInputField(
                       value: item.unitPrice,
@@ -169,8 +183,10 @@ class ProductMobileCard extends StatelessWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Text('Line total',
-                  style: TextStyle(fontSize: 12, color: AppColors.textMuted)),
+              const Text(
+                'Line total',
+                style: TextStyle(fontSize: 12, color: AppColors.textMuted),
+              ),
               Text(
                 formatMoney(lineTotalOf(item), bill.currency),
                 style: const TextStyle(
@@ -200,8 +216,10 @@ class ProductMobileCard extends StatelessWidget {
                   IconButton(
                     visualDensity: VisualDensity.compact,
                     padding: const EdgeInsets.all(4),
-                    constraints:
-                        const BoxConstraints(minWidth: 28, minHeight: 28),
+                    constraints: const BoxConstraints(
+                      minWidth: 28,
+                      minHeight: 28,
+                    ),
                     icon: const Icon(Icons.edit_outlined, size: 16),
                     color: AppColors.textMuted,
                     onPressed: onOpenAssignment,
@@ -209,8 +227,10 @@ class ProductMobileCard extends StatelessWidget {
                   IconButton(
                     visualDensity: VisualDensity.compact,
                     padding: const EdgeInsets.all(4),
-                    constraints:
-                        const BoxConstraints(minWidth: 28, minHeight: 28),
+                    constraints: const BoxConstraints(
+                      minWidth: 28,
+                      minHeight: 28,
+                    ),
                     icon: const Icon(Icons.copy_rounded, size: 16),
                     color: AppColors.textMuted,
                     onPressed: onDuplicate,
@@ -218,8 +238,10 @@ class ProductMobileCard extends StatelessWidget {
                   IconButton(
                     visualDensity: VisualDensity.compact,
                     padding: const EdgeInsets.all(4),
-                    constraints:
-                        const BoxConstraints(minWidth: 28, minHeight: 28),
+                    constraints: const BoxConstraints(
+                      minWidth: 28,
+                      minHeight: 28,
+                    ),
                     icon: const Icon(Icons.delete_outline_rounded, size: 16),
                     color: AppColors.textMuted,
                     onPressed: onDelete,

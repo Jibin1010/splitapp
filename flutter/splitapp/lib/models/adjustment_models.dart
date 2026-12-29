@@ -78,6 +78,7 @@ class Adjustment {
   final AdjustmentMethod method;
   final double value; // Percent (e.g. 10 for 10%) or paise if fixed
   final Map<String, double>? shares;
+  final List<String>? itemIds;
 
   const Adjustment({
     required this.id,
@@ -86,6 +87,7 @@ class Adjustment {
     required this.method,
     required this.value,
     this.shares,
+    this.itemIds,
   });
 
   Adjustment copyWith({
@@ -95,6 +97,8 @@ class Adjustment {
     AdjustmentMethod? method,
     double? value,
     Map<String, double>? shares,
+    List<String>? itemIds,
+    bool clearShares = false,
   }) {
     return Adjustment(
       id: id ?? this.id,
@@ -102,7 +106,8 @@ class Adjustment {
       kind: kind ?? this.kind,
       method: method ?? this.method,
       value: value ?? this.value,
-      shares: shares ?? this.shares,
+      shares: clearShares ? null : shares ?? this.shares,
+      itemIds: itemIds ?? this.itemIds,
     );
   }
 
@@ -113,6 +118,7 @@ class Adjustment {
     'method': method.methodKey,
     'value': value,
     if (shares != null) 'shares': shares,
+    if (itemIds != null) 'itemIds': itemIds,
   };
 
   factory Adjustment.fromJson(Map<String, dynamic> json) {
@@ -126,9 +132,12 @@ class Adjustment {
       id: json['id'] as String? ?? '',
       label: json['label'] as String? ?? '',
       kind: AdjustmentKindExtension.fromString(json['kind'] as String? ?? ''),
-      method: AdjustmentMethodExtension.fromString(json['method'] as String? ?? ''),
+      method: AdjustmentMethodExtension.fromString(
+        json['method'] as String? ?? '',
+      ),
       value: (json['value'] as num?)?.toDouble() ?? 0.0,
       shares: sharesMap,
+      itemIds: (json['itemIds'] as List?)?.whereType<String>().toList(),
     );
   }
 }

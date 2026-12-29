@@ -430,3 +430,100 @@ export async function getGroupVaultKey(params: {
     status: 404,
   }
 }
+
+function isRealDriveId(id?: string | null): id is string {
+  return Boolean(
+    id &&
+      !id.startsWith('simulated-') &&
+      !id.startsWith('vault-') &&
+      !id.startsWith('folder-')
+  )
+}
+
+/**
+ * Permanently removes all encrypted receipt files (on Google Drive & DB)
+ * and decryption keys associated with a deleted bill.
+ */
+export async function deleteBillVaultFromDriveAndDb(params: {
+  billId: string
+  googleAccessToken?: string
+  extraDriveFileIds?: string[]
+  extraDriveFolderIds?: string[]
+}): Promise<{ deletedDriveFileIds: string[]; deletedFolderIds: string[] }> {
+  const { billId, googleAccessToken, extraDriveFileIds = [], extraDriveFolderIds = [] } = params
+  const cleanBillId = toDbUuid(billId)
+
+  const fileIds = new Set<string>(extraDriveFileIds.filter(Boolean))
+  const folderIds = new Set<string>(extraDriveFolderIds.filter(Boolean))
+
+  const memFile = memoryVaultFiles.get(billId) || memoryVaultFiles.get(cleanBillId)
+  if (memFile?.fileId) fileIds.add(memFile.fileId)
+  if (memFile?.folderId) folderIds.add(memFile.folderId)
+
+  // Clear in-memory vault caches immediately
+  memoryVaultFiles.delete(billId)
+  memoryVaultFiles.delete(cleanBillId)
+  memoryVaultKeys.delete(billId)
+  memoryVaultKeys.delete(cleanBillId)
+
+  if (!isTestEnv) {
+    try {
+      const client = await pool.connect()
+      try {
+        const fileRows = await client
+          .query(
+            `SELECT drive_file_id, drive_folder_id FROM public.bill_vault_files WHERE bill_id = $1;`,
+            [cleanBillId]
+          )
+          .catch(() => ({ rows: [] as any[] }))
+
+        for (const row of fileRows.rows) {
+          if (row.drive_file_id) fileIds.add(row.drive_file_id)
+          if (row.drive_folder_id) folderIds.add(row.drive_folder_id)
+        }
+
+        await client.query(`DELETE FROM public.bill_vault_files WHERE bill_id = $1;`, [cleanBillId]).catch(() => {})
+        await client.query(`DELETE FROM public.bill_vault_keys WHERE bill_id = $1;`, [cleanBillId]).catch(() => {})
+      } finally {
+        client.release()
+      }
+    } catch (err: any) {
+      console.warn('DB cleanup notice in deleteBillVaultFromDriveAndDb:', err?.message)
+    }
+  }
+
+  const deletedDriveFileIds: string[] = []
+  const deletedFolderIds: string[] = []
+  const drive = getGoogleDriveClient(googleAccessToken)
+
+  if (drive) {
+    for (const fileId of fileIds) {
+      if (!isRealDriveId(fileId)) continue
+      try {
+        await drive.files.delete({ fileId })
+        deletedDriveFileIds.push(fileId)
+      } catch (err: any) {
+        console.warn(`Google Drive file delete notice (${fileId}):`, err?.message)
+      }
+    }
+
+    for (const folderId of folderIds) {
+      if (!isRealDriveId(folderId)) continue
+      try {
+        const remaining = await drive.files.list({
+          q: `'${folderId.replace(/'/g, "\\'")}' in parents and trashed = false`,
+          fields: 'files(id)',
+          pageSize: 1,
+        })
+        if (!remaining.data.files || remaining.data.files.length === 0) {
+          await drive.files.delete({ fileId: folderId })
+          deletedFolderIds.push(folderId)
+        }
+      } catch (err: any) {
+        console.warn(`Google Drive folder delete notice (${folderId}):`, err?.message)
+      }
+    }
+  }
+
+  return { deletedDriveFileIds, deletedFolderIds }
+}

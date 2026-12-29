@@ -1,7 +1,7 @@
 'use client'
 
 import * as React from 'react'
-import { Smartphone } from 'lucide-react'
+import { formatPhoneDisplay, normalizePhoneNumber } from '@/lib/phone-verification/phone'
 
 interface PhoneInputProps {
   value: string
@@ -9,6 +9,7 @@ interface PhoneInputProps {
   countryCode: string
   onCountryCodeChange: (code: string) => void
   disabled?: boolean
+  channel?: 'telegram' | 'whatsapp'
 }
 
 const COUNTRIES = [
@@ -28,18 +29,34 @@ export function PhoneInput({
   countryCode,
   onCountryCodeChange,
   disabled,
+  channel = 'telegram',
 }: PhoneInputProps) {
+  const preview = React.useMemo(
+    () => normalizePhoneNumber(value, countryCode, { strictDefaultCountry: true }),
+    [value, countryCode]
+  )
+
   return (
     <div className="space-y-1.5">
-      <label className="block text-xs font-bold text-slate-700">
-        WhatsApp Mobile Number
-      </label>
-      <div className="flex items-center rounded-xl border border-slate-200 bg-white transition-all focus-within:border-emerald-600 focus-within:ring-4 focus-within:ring-emerald-500/10">
+      <div className="flex items-center justify-between">
+        <label className="block text-xs font-bold text-slate-700">
+          {channel === 'whatsapp' ? 'WhatsApp Mobile Number' : 'Mobile Number'}
+        </label>
+        <span className="text-[11px] font-semibold text-slate-400">
+          +{countryCode} automatically added
+        </span>
+      </div>
+      <div className={`flex items-center rounded-xl border border-slate-200 bg-white transition-all ${
+        channel === 'whatsapp'
+          ? 'focus-within:border-emerald-600 focus-within:ring-4 focus-within:ring-emerald-500/10'
+          : 'focus-within:border-[#229ED9] focus-within:ring-4 focus-within:ring-sky-500/10'
+      }`}>
         {/* Country Selector */}
         <select
           value={countryCode}
           onChange={(e) => onCountryCodeChange(e.target.value)}
           disabled={disabled}
+          aria-label="Country code"
           className="rounded-l-xl border-r border-slate-200 bg-slate-50/80 py-2.5 pl-3 pr-2 text-xs font-bold text-slate-700 outline-none cursor-pointer"
         >
           {COUNTRIES.map((c) => (
@@ -58,13 +75,22 @@ export function PhoneInput({
             placeholder="98765 43210"
             required
             disabled={disabled}
-            className="w-full bg-transparent py-2.5 px-3.5 text-xs font-semibold text-slate-900 outline-none placeholder:text-slate-400 disabled:opacity-60"
+            data-ph-mask="true"
+            className="ph-no-capture w-full bg-transparent py-2.5 px-3.5 text-xs font-semibold text-slate-900 outline-none placeholder:text-slate-400 disabled:opacity-60"
           />
         </div>
       </div>
-      <p className="text-[11px] text-slate-400">
-        Enter your WhatsApp-registered mobile number without leading 0.
-      </p>
+      {value.trim() && preview.isValid ? (
+        <p className="text-[11px] font-medium text-sky-700">
+          Verifying as: <span data-ph-mask="true" className="ph-no-capture font-mono font-bold">{formatPhoneDisplay(preview.e164)}</span>
+        </p>
+      ) : (
+        <p className="text-[11px] text-slate-400">
+          {channel === 'whatsapp'
+            ? `Enter your WhatsApp-registered mobile number (no need to type +${countryCode} again).`
+            : `Enter your Telegram-registered mobile number (no need to type +${countryCode} again).`}
+        </p>
+      )}
     </div>
   )
 }

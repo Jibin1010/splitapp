@@ -315,6 +315,9 @@ export function useVisionItems(params: UseVisionItemsParams) {
     }
 
     setImported(true)
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('splitledger:open-bill-view'))
+    }
     onOpenChange(false)
     setTimeout(() => { void calculate() }, 100)
   }

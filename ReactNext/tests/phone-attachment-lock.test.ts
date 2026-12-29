@@ -31,6 +31,7 @@ describe('Phone Number Exclusive Binding & Settings Removal Test Suite', () => {
     const checkUserB = await VerificationRepository.checkPhoneAttachment(phone, userBIdentityId)
     expect(checkUserB.allowed).toBe(false)
     expect(checkUserB.error).toContain('already attached to another account')
+    expect(checkUserB.error).toContain('two Google accounts')
     expect(checkUserB.error).toContain('Settings')
 
     // Challenge creation for User B with User A's phone is blocked
@@ -71,47 +72,63 @@ describe('Phone Number Exclusive Binding & Settings Removal Test Suite', () => {
     expect(challengeResult.error).toContain('already has phone number')
   })
 
-  it('Rule 4: should stop unauthenticated phone login if the number is attached to a primary Google/Email account', async () => {
+  it('Rule 4: allows returning linked Telegram login onto the same UUID, but blocks unlinked Telegram login with TELEGRAM_NOT_LINKED', async () => {
     const userGoogleId = 'user_google_123'
-    const phone = '+919876543210'
+    const linkedPhone = '+919876543210'
+    const unlinkedPhone = '+919123456789'
 
-    // User has a primary Google account with attached phone
-    await VerificationRepository.attachPhone(phone, userGoogleId, {
-      email: 'jibin@gmail.com',
-      provider: 'google',
-    })
+    // 4a. Unlinked phone tries Telegram login without Google -> STRICTLY BLOCKED!
+    const checkUnlinked = await VerificationRepository.checkPhoneAttachment(unlinkedPhone, undefined)
+    expect(checkUnlinked.allowed).toBe(false)
+    expect(checkUnlinked.code).toBe('TELEGRAM_NOT_LINKED')
+    expect(checkUnlinked.errorTitle).toBe('Sign up with Google or Gmail first')
+    expect(checkUnlinked.error).toContain("This Telegram account isn't linked to any SplitLedger profile yet.")
+    expect(checkUnlinked.error).toContain(
+      'First sign up (or sign in) with Google or Gmail, verify Telegram inside your account, and then sign in anytime with Telegram.'
+    )
 
-    // An unauthenticated user tries to log in via phone using that number -> STOPPED!
-    const checkUnauthenticated = await VerificationRepository.checkPhoneAttachment(phone, undefined)
-    expect(checkUnauthenticated.allowed).toBe(false)
-    expect(checkUnauthenticated.isBoundToPrimaryAccount).toBe(true)
-    expect(checkUnauthenticated.primaryEmail).toBe('jibin@gmail.com')
-    expect(checkUnauthenticated.error).toContain('Google account')
-    expect(checkUnauthenticated.error).toContain('jibin@gmail.com')
-    expect(checkUnauthenticated.error).toContain('Settings')
-
-    // Challenge creation is blocked with explanatory error
-    const challengeResult = await service.createChallenge({
-      rawPhone: phone,
+    const blockedChallenge = await service.createChallenge({
+      rawPhone: unlinkedPhone,
       channel: 'telegram',
     })
-    expect(challengeResult.success).toBe(false)
-    expect(challengeResult.error).toContain('Google account')
-    expect(challengeResult.error).toContain('jibin@gmail.com')
+    expect(blockedChallenge.success).toBe(false)
+    expect(blockedChallenge.code).toBe('TELEGRAM_NOT_LINKED')
+    expect(blockedChallenge.errorTitle).toBe('Sign up with Google or Gmail first')
+
+    // 4b. User links Telegram onto their Google account -> returning Telegram login is ALLOWED into the same UUID!
+    await VerificationRepository.attachPhone(
+      linkedPhone,
+      userGoogleId,
+      { email: 'jibin@gmail.com', provider: 'google' },
+      904205981
+    )
+
+    const checkLinkedReturning = await VerificationRepository.checkPhoneAttachment(linkedPhone, undefined)
+    expect(checkLinkedReturning.allowed).toBe(true)
+    expect(checkLinkedReturning.attachedIdentityId).toBe(userGoogleId)
+    expect(checkLinkedReturning.isBoundToPrimaryAccount).toBe(true)
+
+    const returningChallenge = await service.createChallenge({
+      rawPhone: linkedPhone,
+      channel: 'telegram',
+    })
+    expect(returningChallenge.success).toBe(true)
   })
 
-  it('Rule 5: should allow attaching a new number and freeing up the old number once removed from Settings', async () => {
+  it('Rule 5: allows attaching a new number once removed, and blocks Telegram login on the removed unlinked number', async () => {
     const userGoogleId = 'user_google_123'
     const phoneA = '+919876543210'
     const phoneB = '+919111122222'
 
     // User initially has Phone A attached
-    await VerificationRepository.attachPhone(phoneA, userGoogleId, {
-      email: 'jibin@gmail.com',
-      provider: 'google',
-    })
+    await VerificationRepository.attachPhone(
+      phoneA,
+      userGoogleId,
+      { email: 'jibin@gmail.com', provider: 'google' },
+      904205981
+    )
 
-    // User removes Phone A from Settings
+    // User removes Phone A from Profile Settings
     const unlinked = await VerificationRepository.unlinkPhone(userGoogleId)
     expect(unlinked).toBe(phoneA)
 
@@ -126,9 +143,14 @@ describe('Phone Number Exclusive Binding & Settings Removal Test Suite', () => {
     })
     expect(attachBResult.success).toBe(true)
 
-    // And Phone A is now freed up for anyone else to claim or log in with!
-    const checkPhoneAFreed = await VerificationRepository.checkPhoneAttachment(phoneA, undefined)
-    expect(checkPhoneAFreed.allowed).toBe(true)
+    // Phone A is no longer linked to any SplitLedger user -> direct unauthenticated Telegram login is blocked!
+    const checkPhoneAUnlinked = await VerificationRepository.checkPhoneAttachment(phoneA, undefined)
+    expect(checkPhoneAUnlinked.allowed).toBe(false)
+    expect(checkPhoneAUnlinked.code).toBe('TELEGRAM_NOT_LINKED')
+
+    // Another authenticated Google user can now link Phone A cleanly!
+    const checkOtherGoogleUser = await VerificationRepository.checkPhoneAttachment(phoneA, 'other_google_user')
+    expect(checkOtherGoogleUser.allowed).toBe(true)
   })
 })
 

@@ -58,8 +58,7 @@ class _RevenueOverviewCardState extends State<RevenueOverviewCard> {
     final activeRes = widget.state.activePersonResult;
     final activeShare = activeRes?.share ?? 0;
     final activePaid = active?.paidAmount ?? 0;
-    final activePercent =
-        billTotal > 0 ? (activeShare / billTotal * 100) : 0.0;
+    final activePercent = billTotal > 0 ? (activeShare / billTotal * 100) : 0.0;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -84,8 +83,10 @@ class _RevenueOverviewCardState extends State<RevenueOverviewCard> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               // Top label & Growth badge
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                spacing: 8,
+                runSpacing: 6,
                 children: [
                   const Text(
                     'GROSS REVENUE',
@@ -97,8 +98,10 @@ class _RevenueOverviewCardState extends State<RevenueOverviewCard> {
                     ),
                   ),
                   Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 4,
+                    ),
                     decoration: BoxDecoration(
                       color: Colors.black.withValues(alpha: 0.25),
                       borderRadius: BorderRadius.circular(16),
@@ -172,7 +175,9 @@ class _RevenueOverviewCardState extends State<RevenueOverviewCard> {
                           ),
                           Container(
                             padding: const EdgeInsets.symmetric(
-                                horizontal: 6, vertical: 2),
+                              horizontal: 6,
+                              vertical: 2,
+                            ),
                             decoration: BoxDecoration(
                               color: Colors.black.withValues(alpha: 0.2),
                               borderRadius: BorderRadius.circular(12),
@@ -217,8 +222,10 @@ class _RevenueOverviewCardState extends State<RevenueOverviewCard> {
 
                   // Selected Day Tooltip Pill
                   Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 4,
+                    ),
                     decoration: BoxDecoration(
                       color: Colors.black,
                       borderRadius: BorderRadius.circular(16),

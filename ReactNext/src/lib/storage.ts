@@ -82,9 +82,26 @@ export function saveDraft(bill: Bill): boolean {
 }
 
 export function clearDraft(): void {
+  lastCachedBillId = null
+  lastCachedUpdatedAt = null
   if (!isBrowser()) return
   try {
     window.localStorage.removeItem(DRAFT_KEY)
+  } catch {
+    // ignore
+  }
+}
+
+/** Remove all locally cached copies of a specific bill (draft if matching, per-bill snapshot, and history). */
+export function removeStoredBill(billId: string): void {
+  if (!isBrowser()) return
+  try {
+    const draft = safeGetJson<Bill>(DRAFT_KEY)
+    if (draft?.id === billId) {
+      clearDraft()
+    }
+    window.localStorage.removeItem(`splitledger.bill.${billId}`)
+    removeFromHistory(billId)
   } catch {
     // ignore
   }

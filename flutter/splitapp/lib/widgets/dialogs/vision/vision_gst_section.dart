@@ -1,13 +1,15 @@
 import 'package:flutter/material.dart';
-import '../../../core/money.dart';
-import '../../../models/split_types.dart';
-import '../../../theme/app_theme.dart';
+import '../../common/pastel_percent_stepper.dart';
+import '../../receipt_art.dart';
 import 'vision_dialog_models.dart';
 import 'vision_person_gst_row.dart';
 
 export 'vision_person_gst_row.dart';
 
+/// Full Step 3 GST Percentage Split section card matching the reference UI
+/// (Pastel GST Percentage Split UI.png).
 class VisionGstSection extends StatefulWidget {
+  final String symbol;
   final List<EditableDetectedItem> items;
   final List<DialogPerson> people;
   final bool applyTax;
@@ -16,9 +18,13 @@ class VisionGstSection extends StatefulWidget {
   final ValueChanged<double> onChangedGstRupees;
   final Map<String, double> personGstShares;
   final ValueChanged<Map<String, double>> onChangedPersonGstShares;
+  final StepperVariant variant;
+  final String initialMode;
+  final ValueChanged<String>? onMode;
 
   const VisionGstSection({
     super.key,
+    this.symbol = '₹',
     required this.items,
     required this.people,
     required this.applyTax,
@@ -27,6 +33,9 @@ class VisionGstSection extends StatefulWidget {
     required this.onChangedGstRupees,
     required this.personGstShares,
     required this.onChangedPersonGstShares,
+    this.initialMode = 'proportional',
+    this.onMode,
+    this.variant = StepperVariant.pastelViolet,
   });
 
   @override
@@ -34,7 +43,12 @@ class VisionGstSection extends StatefulWidget {
 }
 
 class _VisionGstSectionState extends State<VisionGstSection> {
-  String _mode = 'proportional'; // 'proportional', 'equal', 'custom'
+  late String _selection = widget.initialMode;
+  String get _mode => _selection;
+  set _mode(String value) {
+    _selection = value;
+    widget.onMode?.call(value);
+  } // 'proportional', 'equal', 'custom'
 
   void _splitProportional() {
     setState(() => _mode = 'proportional');
@@ -67,7 +81,9 @@ class _VisionGstSectionState extends State<VisionGstSection> {
       if (i == people.length - 1) {
         newShares[pid] = (100.0 - sum).clamp(0.0, 100.0);
       } else {
-        final pct = totalSpend > 0 ? ((personTotals[pid]! / totalSpend) * 100.0) : (100.0 / people.length);
+        final pct = totalSpend > 0
+            ? ((personTotals[pid]! / totalSpend) * 100.0)
+            : (100.0 / people.length);
         final rounded = double.parse(pct.toStringAsFixed(1));
         newShares[pid] = rounded;
         sum += rounded;
@@ -97,176 +113,99 @@ class _VisionGstSectionState extends State<VisionGstSection> {
 
   @override
   Widget build(BuildContext context) {
-    final subtotalPaise = widget.items.fold<int>(0, (acc, i) => acc + i.totalPaise);
-    final gstPaise = (widget.gstRupees * 100).round();
-    final totalPaise = subtotalPaise + (widget.applyTax ? gstPaise : 0);
-
-    final totalPercent = widget.personGstShares.values.fold<double>(0.0, (acc, val) => acc + val);
-    final isBalanced = (totalPercent - 100.0).abs() < 0.2;
-
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: AppColors.surfaceElevated,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.border),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Row(
-                children: [
-                  Container(
-                    width: 22,
-                    height: 22,
-                    decoration: BoxDecoration(
-                      color: AppColors.mintSage.withValues(alpha: 0.15),
-                      borderRadius: BorderRadius.circular(6),
-                    ),
-                    alignment: Alignment.center,
-                    child: const Text('3', style: TextStyle(color: AppColors.mintSage, fontSize: 11, fontWeight: FontWeight.bold)),
-                  ),
-                  const SizedBox(width: 8),
-                  const Text('GST / Tax Allocation', style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Colors.white)),
-                ],
+    final percent = widget.personGstShares.values.fold<double>(
+      0,
+      (sum, value) => sum + value,
+    );
+    final balanced = (percent - 100).abs() < .2;
+    return Material(
+      color: ink,
+      borderRadius: BorderRadius.circular(18),
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text(
+                'GST & tax',
+                style: TextStyle(fontWeight: FontWeight.w800),
               ),
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Text('Apply GST', style: TextStyle(fontSize: 11, color: AppColors.textSecondary)),
-                  Switch(
-                    value: widget.applyTax,
-                    onChanged: widget.onToggleTax,
-                    activeThumbColor: AppColors.mintSage,
-                  ),
-                ],
-              ),
-            ],
-          ),
-
-          if (widget.applyTax) ...[
-            const SizedBox(height: 10),
-            Row(
-              children: [
-                Expanded(child: _metricTile('Items Subtotal', formatMoney(subtotalPaise, CurrencyCode.inr), AppColors.textSecondary)),
-                const SizedBox(width: 6),
-                Expanded(child: _metricTile('GST Amount', formatMoney(gstPaise, CurrencyCode.inr), AppColors.honeyAmber)),
-                const SizedBox(width: 6),
-                Expanded(child: _metricTile('Grand Total', formatMoney(totalPaise, CurrencyCode.inr), AppColors.mintSage)),
-              ],
+              value: widget.applyTax,
+              onChanged: widget.onToggleTax,
             ),
-            const SizedBox(height: 12),
-
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                SizedBox(
-                  width: 140,
-                  child: TextFormField(
-                    initialValue: widget.gstRupees.toStringAsFixed(2),
-                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                    style: const TextStyle(fontSize: 12, color: Colors.white, fontFamily: 'monospace'),
-                    decoration: const InputDecoration(
-                      labelText: 'Total GST (₹)',
-                      isDense: true,
-                      contentPadding: EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-                      border: OutlineInputBorder(),
-                    ),
-                    onChanged: (val) {
-                      final parsed = double.tryParse(val) ?? 0.0;
-                      widget.onChangedGstRupees(parsed);
-                    },
-                  ),
+            if (widget.applyTax) ...[
+              TextFormField(
+                initialValue: widget.gstRupees.toStringAsFixed(2),
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
                 ),
-                ChoiceChip(
-                  label: const Text('Proportional', style: TextStyle(fontSize: 11)),
-                  selected: _mode == 'proportional',
-                  onSelected: (_) => _splitProportional(),
-                  selectedColor: AppColors.mintSage,
-                  labelStyle: TextStyle(color: _mode == 'proportional' ? Colors.black : Colors.white),
+                decoration: InputDecoration(
+                  prefixText: '$widget.symbol ',
+                  labelText: 'Tax amount',
                 ),
-                ChoiceChip(
-                  label: const Text('Equal %', style: TextStyle(fontSize: 11)),
-                  selected: _mode == 'equal',
-                  onSelected: (_) => _splitEqual(),
-                  selectedColor: AppColors.mintSage,
-                  labelStyle: TextStyle(color: _mode == 'equal' ? Colors.black : Colors.white),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-
-            if (widget.people.isEmpty)
-              const Text('No participants added yet.', style: TextStyle(fontSize: 12, color: AppColors.textMuted))
-            else
-              ListView.separated(
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                itemCount: widget.people.length,
-                separatorBuilder: (_, _) => const SizedBox(height: 6),
-                itemBuilder: (context, idx) {
-                  final person = widget.people[idx];
-                  final pct = widget.personGstShares[person.id] ?? 0.0;
-
-                  return VisionPersonGstRow(
-                    person: person,
-                    percent: pct,
-                    totalGstRupees: widget.gstRupees,
-                    onChangedPercent: (newPct) {
-                      setState(() => _mode = 'custom');
-                      final updated = Map<String, double>.from(widget.personGstShares);
-                      updated[person.id] = newPct;
-                      widget.onChangedPersonGstShares(updated);
-                    },
-                  );
+                onChanged: (value) {
+                  final amount = double.tryParse(value);
+                  if (amount != null && amount.isFinite && amount >= 0) {
+                    widget.onChangedGstRupees(amount);
+                  }
                 },
               ),
-            const SizedBox(height: 8),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: [
-                Icon(
-                  isBalanced ? Icons.check_circle_rounded : Icons.info_outline_rounded,
-                  size: 14,
-                  color: isBalanced ? AppColors.mintSage : AppColors.coralRed,
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  ChoiceChip(
+                    label: const Text('By spend'),
+                    selected: _mode == 'proportional',
+                    onSelected: (_) => _splitProportional(),
+                  ),
+                  ChoiceChip(
+                    label: const Text('Equal'),
+                    selected: _mode == 'equal',
+                    onSelected: (_) => _splitEqual(),
+                  ),
+                  ChoiceChip(
+                    label: const Text('Custom %'),
+                    selected: _mode == 'custom',
+                    onSelected: (_) => setState(() => _mode = 'custom'),
+                  ),
+                ],
+              ),
+              if (widget.people.isEmpty)
+                const Text('Add people to divide tax.'),
+              for (final person in widget.people)
+                Padding(
+                  padding: const EdgeInsets.only(top: 10),
+                  child: VisionPersonGstRow(
+                    person: person,
+                    percent: widget.personGstShares[person.id] ?? 0,
+                    totalGstRupees: widget.gstRupees,
+                    symbol: widget.symbol,
+                    variant: widget.variant,
+                    onChangedPercent: (value) {
+                      setState(() => _mode = 'custom');
+                      widget.onChangedPersonGstShares({
+                        ...widget.personGstShares,
+                        person.id: value,
+                      });
+                    },
+                  ),
                 ),
-                const SizedBox(width: 4),
-                Text(
-                  '${totalPercent.toStringAsFixed(1)}% · ${isBalanced ? 'Balanced' : 'Unbalanced'}',
-                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: isBalanced ? AppColors.mintSage : AppColors.coralRed),
+              const SizedBox(height: 10),
+              Text(
+                '${percent.toStringAsFixed(2)}% allocated',
+                style: TextStyle(
+                  color: balanced
+                      ? const Color(0xffc2dfc8)
+                      : const Color(0xffff9977),
                 ),
-              ],
-            ),
+              ),
+            ],
           ],
-        ],
-      ),
-    );
-  }
-
-  Widget _metricTile(String label, String value, Color color) {
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 8),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: AppColors.border),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 10, color: AppColors.textMuted)),
-          const SizedBox(height: 2),
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: Alignment.centerLeft,
-            child: Text(value, style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: color, fontFamily: 'monospace')),
-          ),
-        ],
+        ),
       ),
     );
   }

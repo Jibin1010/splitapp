@@ -2,7 +2,8 @@
 
 import * as React from 'react'
 import Link from 'next/link'
-import { ArrowRight, Menu, X, Sparkles, HelpCircle } from 'lucide-react'
+import { AlertCircle, ArrowRight, Menu, X, Sparkles, HelpCircle } from 'lucide-react'
+import { getStoredUser, handleSessionExpired } from '@/lib/auth'
 import {
   Dialog,
   DialogContent,
@@ -37,6 +38,24 @@ export function LandingNavbar() {
   const [mobileMenuOpen, setMobileMenuOpen] = React.useState(false)
   const [loginModalOpen, setLoginModalOpen] = React.useState(false)
   const [faqModalOpen, setFaqModalOpen] = React.useState(false)
+  const [sessionExpiredBanner, setSessionExpiredBanner] = React.useState(false)
+
+  React.useEffect(() => {
+    const hasCookieHint =
+      typeof document !== 'undefined' && document.cookie.includes('cloud_session_active=1')
+    const localUser = getStoredUser()
+    if (!localUser && !hasCookieHint) return
+
+    fetch('/api/cloud-auth/session')
+      .then((res) => (res.status < 500 ? res.json().catch(() => null) : null))
+      .then((data) => {
+        if (data && data.authenticated === false && (data.sessionExpired || localUser || hasCookieHint)) {
+          handleSessionExpired({ keepNotice: false })
+          setSessionExpiredBanner(true)
+        }
+      })
+      .catch(() => {})
+  }, [])
 
   const scrollTo = (id: string) => {
     setMobileMenuOpen(false)
@@ -48,6 +67,37 @@ export function LandingNavbar() {
 
   return (
     <header className="relative z-30 w-full pt-4 sm:pt-6">
+      {sessionExpiredBanner && (
+        <div
+          role="alert"
+          className="mx-auto mb-3 max-w-7xl px-4 sm:px-6 lg:px-8"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-amber-300 bg-amber-50/95 px-4 py-2.5 text-xs text-amber-950 shadow-xs">
+            <div className="flex items-center gap-2">
+              <AlertCircle className="size-4 shrink-0 text-amber-600" />
+              <span>
+                <strong>Session expired.</strong> Please log in again — your previous session or account data is no longer in the database.
+              </span>
+            </div>
+            <div className="flex items-center gap-2">
+              <Link
+                href="/login?expired=1"
+                className="rounded-xl bg-slate-950 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-black transition-colors"
+              >
+                Log In Again →
+              </Link>
+              <button
+                type="button"
+                aria-label="Dismiss session expired notice"
+                onClick={() => setSessionExpiredBanner(false)}
+                className="rounded-lg p-1 text-amber-800 hover:bg-amber-200/60 cursor-pointer"
+              >
+                <X className="size-3.5" />
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
       <div className="mx-auto flex max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
         {/* Brand Logo */}
         <BrandLogo />
@@ -176,7 +226,7 @@ export function LandingNavbar() {
               <span>SplitLedger Account</span>
             </DialogTitle>
             <DialogDescription className="text-xs text-slate-500">
-              Sign in or create your profile to manage and track shared splits.
+              Sign in with Google or verified Telegram, or create a new SplitLedger account.
             </DialogDescription>
           </DialogHeader>
           <AuthForm isModal onSuccess={() => setLoginModalOpen(false)} />

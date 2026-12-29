@@ -101,6 +101,9 @@ export function ProductsTable({ onOpenVision }: ProductsTableProps = {}) {
         allocation: { mode: 'equal', participantIds: bill.people.map((p) => p.id) },
       },
     })
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('splitledger:open-bill-view'))
+    }
   }
 
   return (
@@ -205,6 +208,7 @@ export function ProductsTable({ onOpenVision }: ProductsTableProps = {}) {
               type="no-products"
               isHeadUser={isHeadUser}
               onOpenVision={onOpenVision}
+              onAddProduct={handleAddProduct}
             />
           ) : effectiveMode === 'user' && displayedItems.length === 0 ? (
             <ProductEmptyState
@@ -257,14 +261,16 @@ export function ProductsTable({ onOpenVision }: ProductsTableProps = {}) {
         </div>
       </div>
 
-      {/* Adjustments (Optional) Accordion Card */}
-      <AdjustmentsSection
-        adjustments={bill.adjustments}
-        totals={totals}
-        currency={bill.currency}
-        isHeadUser={isHeadUser}
-        onAddAdjustment={handleAddAdjustment}
-      />
+      {/* Adjustments (Optional) Accordion Card - hidden when there are no products */}
+      {bill.items.length > 0 && (
+        <AdjustmentsSection
+          adjustments={bill.adjustments}
+          totals={totals}
+          currency={bill.currency}
+          isHeadUser={isHeadUser}
+          onAddAdjustment={handleAddAdjustment}
+        />
+      )}
 
       {/* Advanced Assignment & Custom Mode Editor Dialog */}
       <AllocationDialog

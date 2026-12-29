@@ -22,7 +22,9 @@ class VisionProductRowTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final assigned = people.where((p) => item.assignedParticipantIds.contains(p.id)).toList();
+    final assigned = people
+        .where((p) => item.assignedParticipantIds.contains(p.id))
+        .toList();
 
     return Container(
       padding: const EdgeInsets.all(10),
@@ -39,10 +41,17 @@ class VisionProductRowTile extends StatelessWidget {
               Expanded(
                 child: TextFormField(
                   initialValue: item.name,
-                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Colors.white),
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: Colors.white,
+                  ),
                   decoration: const InputDecoration(
                     isDense: true,
-                    contentPadding: EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                    contentPadding: EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 6,
+                    ),
                     border: OutlineInputBorder(),
                   ),
                   onChanged: (val) => onUpdate(item.copyWith(name: val)),
@@ -51,14 +60,21 @@ class VisionProductRowTile extends StatelessWidget {
               const SizedBox(width: 8),
               IconButton(
                 onPressed: onRemove,
-                icon: const Icon(Icons.delete_outline, size: 18, color: AppColors.coralRed),
+                icon: const Icon(
+                  Icons.delete_outline,
+                  size: 18,
+                  color: AppColors.coralRed,
+                ),
                 padding: EdgeInsets.zero,
                 constraints: const BoxConstraints(),
               ),
             ],
           ),
           const SizedBox(height: 8),
-          Row(
+          Wrap(
+            spacing: 10,
+            runSpacing: 12,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               Container(
                 decoration: BoxDecoration(
@@ -76,13 +92,25 @@ class VisionProductRowTile extends StatelessWidget {
                       onPressed: item.quantity > 1
                           ? () {
                               final newQty = item.quantity - 1;
-                              onUpdate(item.copyWith(quantity: newQty, totalPaise: newQty * item.unitPricePaise));
+                              onUpdate(
+                                item.copyWith(
+                                  quantity: newQty,
+                                  totalPaise: newQty * item.unitPricePaise,
+                                ),
+                              );
                             }
                           : null,
                     ),
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 6),
-                      child: Text('${item.quantity}', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.white)),
+                      child: Text(
+                        '${item.quantity}',
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.white,
+                        ),
+                      ),
                     ),
                     IconButton(
                       icon: const Icon(Icons.add, size: 14),
@@ -90,36 +118,59 @@ class VisionProductRowTile extends StatelessWidget {
                       constraints: const BoxConstraints(),
                       onPressed: () {
                         final newQty = item.quantity + 1;
-                        onUpdate(item.copyWith(quantity: newQty, totalPaise: newQty * item.unitPricePaise));
+                        onUpdate(
+                          item.copyWith(
+                            quantity: newQty,
+                            totalPaise: newQty * item.unitPricePaise,
+                          ),
+                        );
                       },
                     ),
                   ],
                 ),
               ),
-              const SizedBox(width: 8),
-              Expanded(
+              SizedBox(
+                width: 126,
                 child: TextFormField(
                   initialValue: (item.unitPricePaise / 100).toStringAsFixed(2),
-                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                  style: const TextStyle(fontSize: 12, color: Colors.white, fontFamily: 'monospace'),
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: Colors.white,
+                    fontFamily: 'monospace',
+                  ),
                   decoration: const InputDecoration(
                     prefixText: '₹ ',
                     labelText: 'Unit Price',
                     isDense: true,
-                    contentPadding: EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                    contentPadding: EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 6,
+                    ),
                     border: OutlineInputBorder(),
                   ),
                   onChanged: (val) {
                     final d = double.tryParse(val) ?? 0.0;
                     final paise = (d * 100).round();
-                    onUpdate(item.copyWith(unitPricePaise: paise, totalPaise: item.quantity * paise));
+                    onUpdate(
+                      item.copyWith(
+                        unitPricePaise: paise,
+                        totalPaise: item.quantity * paise,
+                      ),
+                    );
                   },
                 ),
               ),
-              const SizedBox(width: 8),
               Text(
                 formatMoney(item.totalPaise, CurrencyCode.inr),
-                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: AppColors.mintSage, fontFamily: 'monospace'),
+                style: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.bold,
+                  color: AppColors.mintSage,
+                  fontFamily: 'monospace',
+                ),
               ),
             ],
           ),
@@ -129,7 +180,8 @@ class VisionProductRowTile extends StatelessWidget {
               context: context,
               item: item,
               people: people,
-              onAssignedChanged: (ids) => onUpdate(item.copyWith(assignedParticipantIds: ids)),
+              onAssignedChanged: (ids) =>
+                  onUpdate(item.copyWith(assignedParticipantIds: ids)),
             ),
             borderRadius: BorderRadius.circular(8),
             child: Container(
@@ -137,11 +189,19 @@ class VisionProductRowTile extends StatelessWidget {
               decoration: BoxDecoration(
                 color: AppColors.surfaceElevated,
                 borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: assigned.isEmpty ? AppColors.honeyAmber.withValues(alpha: 0.4) : AppColors.border),
+                border: Border.all(
+                  color: assigned.isEmpty
+                      ? AppColors.honeyAmber.withValues(alpha: 0.4)
+                      : AppColors.border,
+                ),
               ),
               child: Row(
                 children: [
-                  const Icon(Icons.people_outline, size: 14, color: AppColors.textMuted),
+                  const Icon(
+                    Icons.people_outline,
+                    size: 14,
+                    color: AppColors.textMuted,
+                  ),
                   const SizedBox(width: 6),
                   if (assigned.isEmpty)
                     const Expanded(
@@ -149,7 +209,11 @@ class VisionProductRowTile extends StatelessWidget {
                         'Not assigned · Tap to select',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(fontSize: 11, color: AppColors.honeyAmber, fontWeight: FontWeight.w600),
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: AppColors.honeyAmber,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                     )
                   else
@@ -159,21 +223,47 @@ class VisionProductRowTile extends StatelessWidget {
                         runSpacing: 4,
                         crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
-                          ...assigned.take(3).map((p) => Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  PersonAvatar(name: p.name, photo: p.photo, size: AvatarSize.xs),
-                                  const SizedBox(width: 3),
-                                  Text(p.name, style: const TextStyle(fontSize: 11, color: Colors.white, fontWeight: FontWeight.w500)),
-                                ],
-                              )),
+                          ...assigned
+                              .take(3)
+                              .map(
+                                (p) => Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    PersonAvatar(
+                                      name: p.name,
+                                      photo: p.photo,
+                                      size: AvatarSize.xs,
+                                    ),
+                                    const SizedBox(width: 3),
+                                    Text(
+                                      p.name,
+                                      style: const TextStyle(
+                                        fontSize: 11,
+                                        color: Colors.white,
+                                        fontWeight: FontWeight.w500,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
                           if (assigned.length > 3)
-                            Text('+${assigned.length - 3} more', style: const TextStyle(fontSize: 10, color: AppColors.mintSage, fontWeight: FontWeight.bold)),
+                            Text(
+                              '+${assigned.length - 3} more',
+                              style: const TextStyle(
+                                fontSize: 10,
+                                color: AppColors.mintSage,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
                         ],
                       ),
                     ),
                   const SizedBox(width: 4),
-                  const Icon(Icons.chevron_right, size: 14, color: AppColors.textMuted),
+                  const Icon(
+                    Icons.chevron_right,
+                    size: 14,
+                    color: AppColors.textMuted,
+                  ),
                 ],
               ),
             ),

@@ -11,19 +11,14 @@ class VisionModelChoice {
 
 const List<VisionModelChoice> availableVisionModels = [
   VisionModelChoice(
-    id: 'google/diffusiongemma-26b-a4b-it',
-    name: 'Google DiffusionGemma 26B',
-    badge: 'Recommended · High Precision OCR',
+    id: 'nvidia/nemotron-3.5-super-vl:free',
+    name: 'Nemotron 3.5 Super VL (OpenRouter)',
+    badge: 'Primary · 24s timeout',
   ),
   VisionModelChoice(
-    id: 'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning',
-    name: 'Nemotron Omni Reasoning 30B',
-    badge: 'Reasoning Engine',
-  ),
-  VisionModelChoice(
-    id: 'nvidia/nemotron-parse-2.0',
-    name: 'Nemotron Parse 2.0',
-    badge: 'Fast OCR',
+    id: 'nvidia/nemotron-3.5-super-vl-120b-a12b',
+    name: 'Nemotron 3.5 Super VL 120B (NIM)',
+    badge: 'Fallback · 15s timeout',
   ),
 ];
 

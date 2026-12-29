@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest'
 import { POST } from '@/app/api/calculate/route'
+import { GET as GET_ME, PATCH as PATCH_ME } from '@/app/api/cloud-auth/me/route'
 import { calculateBill } from '@/lib/calculations'
 import { createSampleBill } from '@/lib/seed'
 
@@ -67,5 +68,27 @@ describe('POST /api/calculate', () => {
     expect(response.status).toBe(400)
     const body = await response.json()
     expect(body.error.code).toBe('VALIDATION_ERROR')
+  })
+})
+
+describe('/api/cloud-auth/me', () => {
+  it('GET returns 401 when unauthenticated', async () => {
+    const req = new Request('http://localhost:3000/api/cloud-auth/me')
+    const res = await GET_ME(req)
+    expect(res.status).toBe(401)
+    const body = await res.json()
+    expect(body.authenticated).toBe(false)
+  })
+
+  it('PATCH rejects unauthenticated display name updates with 401', async () => {
+    const req = new Request('http://localhost:3000/api/cloud-auth/me', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ displayName: 'Jibin' }),
+    })
+    const res = await PATCH_ME(req)
+    expect(res.status).toBe(401)
+    const body = await res.json()
+    expect(body.success).toBe(false)
   })
 })

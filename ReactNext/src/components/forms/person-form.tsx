@@ -71,7 +71,7 @@ export function PersonForm() {
       return
     }
 
-    // Debounce network requests by exactly 250ms (5 Lakh Search Architecture)
+    // Debounce network requests by 250ms
     const timer = setTimeout(async () => {
       const t0 = performance.now()
       try {

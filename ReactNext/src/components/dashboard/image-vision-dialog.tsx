@@ -6,15 +6,16 @@ import {
   Zap,
   ShieldCheck,
   CheckCircle2,
-  Check,
+  Layers,
   Receipt,
   FileCode2,
-  ArrowRight,
+  X,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import {
   Dialog,
+  DialogClose,
   DialogContent,
   DialogDescription,
   DialogHeader,
@@ -23,7 +24,6 @@ import {
 import { cn } from '@/lib/utils'
 import { useImageVision } from './vision/use-image-vision'
 import { useVisionItems } from './vision/use-vision-items'
-import { VisionStepModels } from './vision/vision-step-models'
 import { VisionStepUpload } from './vision/vision-step-upload'
 import { VisionStepModes } from './vision/vision-step-modes'
 import { VisionResultsHeader } from './vision/vision-results-header'
@@ -68,62 +68,112 @@ export function ImageVisionDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
-        overlayClassName="bg-[url('/images/production/dreamy-pastel-background.png')] bg-cover bg-center bg-fixed backdrop-blur-none"
-        className="max-w-2xl sm:max-w-[1080px] lg:max-w-[1120px] w-full max-h-[94vh] overflow-y-auto rounded-[28px] border border-white/90 bg-white/95 shadow-[0_25px_70px_rgba(79,70,229,0.22)] backdrop-blur-2xl text-slate-900 p-6 sm:p-8"
+        hideClose
+        overlayClassName="bg-[#D9E6FB]/55 backdrop-blur-md"
+        className="max-w-2xl sm:max-w-[920px] lg:max-w-[960px] w-full max-h-[94vh] overflow-y-auto rounded-[28px] border border-white/95 bg-white shadow-[0_30px_90px_rgba(37,99,235,0.18)] text-slate-900 p-6 sm:p-8"
       >
-        <DialogHeader className="relative pb-2">
-          <div className="absolute -top-6 -right-6 pointer-events-none hidden sm:block w-[360px] h-[160px] overflow-hidden rounded-tr-[28px] opacity-90 select-none [mask-image:linear-gradient(to_left,black_70%,transparent_100%)]">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/images/production/pastel-fintech-receipts-coin.png" alt="" className="w-full h-full object-cover object-right-top" />
+        <DialogClose
+          aria-label="Close dialog"
+          className="absolute right-5 top-5 z-30 flex size-8 items-center justify-center rounded-full bg-slate-100/95 text-slate-500 transition-colors hover:bg-slate-200/90 hover:text-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40 cursor-pointer"
+        >
+          <X className="size-4" />
+        </DialogClose>
+
+        <DialogHeader className="relative pb-3 pr-0">
+          {/* Top-Right Soft Blue Wave + Tilted Receipt Scan Graphic */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none -top-6 -right-6 sm:-top-8 sm:-right-8 absolute hidden sm:block w-[320px] h-[175px] overflow-hidden rounded-tr-[28px] select-none"
+          >
+            <svg viewBox="0 0 320 175" fill="none" className="w-full h-full">
+              <defs>
+                <linearGradient id="modalHeaderWash" x1="15%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" stopColor="#EFF6FF" stopOpacity="0" />
+                  <stop offset="45%" stopColor="#DBEAFE" stopOpacity="0.65" />
+                  <stop offset="100%" stopColor="#BFDBFE" stopOpacity="0.85" />
+                </linearGradient>
+                <linearGradient id="modalReceiptPaper" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" stopColor="#FFFFFF" />
+                  <stop offset="100%" stopColor="#F8FAFF" />
+                </linearGradient>
+                <filter id="modalReceiptShadow" x="-25%" y="-25%" width="150%" height="160%">
+                  <feDropShadow dx="0" dy="8" stdDeviation="8" floodColor="#2563EB" floodOpacity="0.14" />
+                </filter>
+              </defs>
+
+              <path
+                d="M15 175 C85 175, 115 95, 195 65 C245 46, 285 20, 320 0 L320 175 Z"
+                fill="url(#modalHeaderWash)"
+              />
+              <ellipse cx="205" cy="92" rx="74" ry="44" transform="rotate(-14 205 92)" fill="#DBEAFE" fillOpacity="0.55" />
+
+              {/* Tilted Receipt inside Blue Scan Brackets */}
+              <g transform="translate(205 86) rotate(13)">
+                <g filter="url(#modalReceiptShadow)">
+                  <rect x="-33" y="-44" width="66" height="88" rx="4" fill="url(#modalReceiptPaper)" />
+                </g>
+                {/* Receipt lines */}
+                <rect x="-22" y="-33" width="32" height="5" rx="2.5" fill="#93C5FD" />
+                <rect x="-22" y="-22" width="44" height="4" rx="2" fill="#CBD5E1" fillOpacity="0.7" />
+                <rect x="-22" y="-14" width="36" height="4" rx="2" fill="#CBD5E1" fillOpacity="0.7" />
+                <rect x="-22" y="-6" width="42" height="4" rx="2" fill="#CBD5E1" fillOpacity="0.55" />
+                <rect x="-22" y="2" width="28" height="4" rx="2" fill="#CBD5E1" fillOpacity="0.55" />
+
+                {/* Mini QR block */}
+                <g transform="translate(-10 13)" fill="#1E293B" fillOpacity="0.82">
+                  <rect x="0" y="0" width="7" height="7" rx="1" />
+                  <rect x="2" y="2" width="3" height="3" fill="#FFFFFF" />
+                  <rect x="13" y="0" width="7" height="7" rx="1" />
+                  <rect x="15" y="2" width="3" height="3" fill="#FFFFFF" />
+                  <rect x="0" y="13" width="7" height="7" rx="1" />
+                  <rect x="2" y="15" width="3" height="3" fill="#FFFFFF" />
+                  <rect x="9" y="2" width="2" height="2" />
+                  <rect x="9" y="7" width="3" height="3" />
+                  <rect x="14" y="9" width="4" height="2" />
+                  <rect x="9" y="13" width="3" height="3" />
+                  <rect x="14" y="15" width="6" height="2" />
+                  <rect x="17" y="12" width="3" height="6" />
+                </g>
+
+                {/* Blue Scanner Brackets */}
+                <path d="M-38 -33 V-45 H-26" stroke="#2563EB" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
+                <path d="M26 -45 H38 V-33" stroke="#2563EB" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
+                <path d="M-38 33 V45 H-26" stroke="#2563EB" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
+                <path d="M26 45 H38 V33" stroke="#2563EB" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
+              </g>
+            </svg>
           </div>
-          <div className="flex flex-wrap items-start justify-between gap-4 relative z-10">
-            <div className="space-y-1.5 max-w-xl">
-              <div className="flex items-center gap-2.5">
-                <span className="flex size-9 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 text-white shadow-md shadow-indigo-500/20">
-                  <Sparkles className="size-5" />
-                </span>
-                <DialogTitle className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900">
-                  AI Receipt Scanner &amp; OCR Extractor
+
+          <div className="relative z-10 space-y-3.5 max-w-xl">
+            <div className="flex items-center gap-3.5">
+              <span className="flex size-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#3B82F6] to-[#1D4ED8] text-white shadow-[0_8px_20px_rgba(37,99,235,0.28)]">
+                <Layers className="size-5" />
+              </span>
+              <div className="space-y-0.5">
+                <DialogTitle className="text-xl sm:text-[24px] font-bold tracking-tight text-slate-900">
+                  Receipt Scanner &amp; OCR Extractor
                 </DialogTitle>
-              </div>
-              <DialogDescription className="text-xs text-slate-600 leading-relaxed font-normal">
-                Extracts exact receipt text verbatim first, then accurately extracts products, quantities, unit prices, and totals for any bill.
-              </DialogDescription>
-              <div className="flex flex-wrap items-center gap-2 pt-1">
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700 border border-emerald-200/80">
-                  <CheckCircle2 className="size-3 text-emerald-600" /> Accurate Extraction
-                </span>
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-indigo-50 px-2.5 py-0.5 text-[11px] font-semibold text-indigo-700 border border-indigo-200/80">
-                  <Zap className="size-3 text-indigo-600" /> Supports Any Receipt
-                </span>
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-violet-50 px-2.5 py-0.5 text-[11px] font-semibold text-violet-700 border border-violet-200/80">
-                  <ShieldCheck className="size-3 text-violet-600" /> Smart Product Detection
-                </span>
+                <DialogDescription className="text-xs sm:text-[13.5px] text-slate-500 font-normal">
+                  Extracts receipt text, items, and totals automatically.
+                </DialogDescription>
               </div>
             </div>
-            <div className="hidden sm:flex flex-col gap-1 rounded-2xl border border-indigo-200/80 bg-white/90 p-3 shadow-md backdrop-blur-md text-[11px] font-medium text-slate-700 min-w-[170px]">
-              <div className="flex items-center gap-1.5 font-bold text-xs text-indigo-600">
-                <Sparkles className="size-3.5 fill-indigo-500 text-indigo-500" />
-                <span>AI Powered</span>
-              </div>
-              <div className="flex items-center gap-1.5 text-slate-700 font-medium">
-                <Check className="size-3 text-emerald-500 stroke-[3]" />
-                <span>Text Recognition</span>
-              </div>
-              <div className="flex items-center gap-1.5 text-slate-700 font-medium">
-                <Check className="size-3 text-emerald-500 stroke-[3]" />
-                <span>Product Detection</span>
-              </div>
-              <div className="flex items-center gap-1.5 text-slate-700 font-medium">
-                <Check className="size-3 text-emerald-500 stroke-[3]" />
-                <span>Smart Totals</span>
-              </div>
+
+            <div className="flex flex-wrap items-center gap-2 pt-0.5">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50/90 px-3 py-1 text-[11px] font-semibold text-emerald-700 border border-emerald-200/80">
+                <CheckCircle2 className="size-3.5 text-emerald-600" /> Accurate Extraction
+              </span>
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#EEF4FF] px-3 py-1 text-[11px] font-semibold text-[#1D4ED8] border border-blue-200/70">
+                <Zap className="size-3.5 text-[#2563EB]" /> Any Receipt Type
+              </span>
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#EEF4FF] px-3 py-1 text-[11px] font-semibold text-[#1D4ED8] border border-blue-200/70">
+                <Layers className="size-3.5 text-[#2563EB]" /> Item &amp; Price Detection
+              </span>
             </div>
           </div>
         </DialogHeader>
 
         <div className="space-y-4 pt-1">
-          <VisionStepModels selectedModel={v.selectedModel} onSelectModel={v.setSelectedModel} />
           <VisionStepUpload
             loading={v.loading}
             elapsedSeconds={v.elapsedSeconds}
@@ -152,7 +202,7 @@ export function ImageVisionDialog({
               <VisionResultsHeader
                 result={v.result}
                 onViewRawText={() => v.setActiveTab('raw_text')}
-                onRetryWithModel={(modelId) => v.handleAnalyze(modelId)}
+                onRetry={() => v.handleAnalyze()}
                 onLoadSample={v.handleLoadSampleReceipt}
               />
 

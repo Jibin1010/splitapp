@@ -7,6 +7,7 @@ import { billTotalsOf, computeAdjustmentAmount } from '@/lib/calculations'
 import { formatMoney } from '@/lib/money'
 import { useBillStore } from '@/lib/store'
 import { PersonAvatar } from '@/components/ui/person-avatar'
+import { PastelPercentStepper } from '@/components/ui/pastel-percent-stepper'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -103,28 +104,20 @@ export function AdjustmentSharesDialog({
                 const pct = shares[person.id] ?? 0
                 const personAmount = Math.round((amount * pct) / 100)
                 return (
-                  <div key={person.id} className="flex items-center justify-between gap-3 p-2 rounded-xl bg-muted/30 border border-border/50">
+                  <div key={person.id} className="flex items-center justify-between gap-3 p-2.5 rounded-2xl bg-slate-50/70 border border-slate-200/80">
                     <div className="flex items-center gap-2 min-w-0">
                       <PersonAvatar name={person.name} photo={person.photo} size="sm" />
-                      <span className="text-xs font-bold truncate">{person.name}</span>
+                      <span className="text-xs font-bold truncate text-slate-800">{person.name}</span>
                     </div>
                     <div className="flex items-center gap-2 shrink-0">
-                      <div className="relative w-20">
-                        <Input
-                          type="number"
-                          step="0.1"
-                          min="0"
-                          max="100"
-                          value={shares[person.id] ?? ''}
-                          onChange={(e) => {
-                            const val = parseFloat(e.target.value) || 0
-                            setShares((prev) => ({ ...prev, [person.id]: val }))
-                          }}
-                          className="h-8 text-right pr-6 text-xs font-mono font-semibold"
-                        />
-                        <span className="absolute right-2 top-2 text-[10px] text-muted-foreground font-bold">%</span>
-                      </div>
-                      <span className="w-20 text-right text-xs font-semibold tabular-nums text-foreground">
+                      <PastelPercentStepper
+                        value={shares[person.id] ?? 0}
+                        variant="pastel-violet"
+                        onChange={(val) => {
+                          setShares((prev) => ({ ...prev, [person.id]: val }))
+                        }}
+                      />
+                      <span className="w-16 text-right text-xs font-bold tabular-nums text-slate-900 font-mono">
                         {formatMoney(personAmount, state.bill.currency)}
                       </span>
                     </div>

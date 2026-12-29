@@ -1,12 +1,14 @@
 import 'package:flutter/material.dart';
 import '../../core/calculations.dart';
 import '../../core/money.dart';
+import '../dialogs/allocation_dialog.dart';
 import '../../models/split_types.dart';
 import '../../state/bill_state.dart';
 import '../../theme/app_theme.dart';
 import '../common/app_badge.dart';
 import '../common/person_avatar.dart';
 import '../common/smart_inputs.dart';
+import '../dialogs/phone_verification_sheet.dart';
 
 class PeopleListTile extends StatefulWidget {
   final Person person;
@@ -81,9 +83,12 @@ class _PeopleListTileState extends State<PeopleListTile> {
                         autofocus: true,
                         controller: TextEditingController(text: person.name)
                           ..selection = TextSelection.collapsed(
-                              offset: person.name.length),
+                            offset: person.name.length,
+                          ),
                         style: const TextStyle(
-                            fontSize: 13, color: AppColors.textPrimary),
+                          fontSize: 13,
+                          color: AppColors.textPrimary,
+                        ),
                         decoration: const InputDecoration(isDense: true),
                         onSubmitted: (val) {
                           widget.state.renamePerson(person.id, val);
@@ -109,7 +114,9 @@ class _PeopleListTileState extends State<PeopleListTile> {
                               if (isActive)
                                 Container(
                                   padding: const EdgeInsets.symmetric(
-                                      horizontal: 6, vertical: 2),
+                                    horizontal: 6,
+                                    vertical: 2,
+                                  ),
                                   decoration: BoxDecoration(
                                     color: AppColors.electricIris,
                                     borderRadius: BorderRadius.circular(8),
@@ -130,9 +137,9 @@ class _PeopleListTileState extends State<PeopleListTile> {
                                     ScaffoldMessenger.of(context).showSnackBar(
                                       SnackBar(
                                         content: Text(
-                                            'Switched profile to ${person.name}. Highlighting their share!'),
-                                        backgroundColor:
-                                            AppColors.electricIris,
+                                          'Switched profile to ${person.name}. Highlighting their share!',
+                                        ),
+                                        backgroundColor: AppColors.electricIris,
                                         duration: const Duration(seconds: 2),
                                       ),
                                     );
@@ -140,28 +147,33 @@ class _PeopleListTileState extends State<PeopleListTile> {
                                   borderRadius: BorderRadius.circular(8),
                                   child: Container(
                                     padding: const EdgeInsets.symmetric(
-                                        horizontal: 5, vertical: 2),
+                                      horizontal: 5,
+                                      vertical: 2,
+                                    ),
                                     decoration: BoxDecoration(
                                       color: AppColors.surface,
                                       borderRadius: BorderRadius.circular(8),
                                       border: Border.all(
-                                          color: AppColors.borderSubtle),
+                                        color: AppColors.borderSubtle,
+                                      ),
                                     ),
                                     child: const FittedBox(
                                       fit: BoxFit.scaleDown,
                                       child: Row(
                                         mainAxisSize: MainAxisSize.min,
                                         children: [
-                                          Icon(Icons.swap_horiz_rounded,
-                                              size: 11,
-                                              color: AppColors.electricIris),
+                                          Icon(
+                                            Icons.swap_horiz_rounded,
+                                            size: 11,
+                                            color: AppColors.electricIris,
+                                          ),
                                           SizedBox(width: 2),
                                           Text(
                                             'Switch',
                                             style: TextStyle(
-                                              color: AppColors.electricIris,
-                                              fontSize: 9,
-                                              fontWeight: FontWeight.w700,
+                                              fontSize: 9.5,
+                                              color: AppColors.textPrimary,
+                                              fontWeight: FontWeight.w600,
                                             ),
                                           ),
                                         ],
@@ -169,6 +181,72 @@ class _PeopleListTileState extends State<PeopleListTile> {
                                     ),
                                   ),
                                 ),
+                              // Phone Verification Badge
+                              InkWell(
+                                onTap: () {
+                                  showModalBottomSheet(
+                                    context: context,
+                                    isScrollControlled: true,
+                                    backgroundColor: Colors.transparent,
+                                    builder: (ctx) => PhoneVerificationSheet(
+                                      state: widget.state,
+                                      person: person,
+                                    ),
+                                  );
+                                },
+                                borderRadius: BorderRadius.circular(8),
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 5,
+                                    vertical: 2,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: person.isPhoneVerified
+                                        ? const Color(
+                                            0xFF00E599,
+                                          ).withValues(alpha: 0.15)
+                                        : AppColors.surface,
+                                    borderRadius: BorderRadius.circular(8),
+                                    border: Border.all(
+                                      color: person.isPhoneVerified
+                                          ? const Color(
+                                              0xFF00E599,
+                                            ).withValues(alpha: 0.4)
+                                          : AppColors.borderSubtle,
+                                    ),
+                                  ),
+                                  child: FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Icon(
+                                          person.isPhoneVerified
+                                              ? Icons.verified_user_rounded
+                                              : Icons.phone_android_rounded,
+                                          size: 11,
+                                          color: person.isPhoneVerified
+                                              ? const Color(0xFF00E599)
+                                              : AppColors.textMuted,
+                                        ),
+                                        const SizedBox(width: 2),
+                                        Text(
+                                          person.isPhoneVerified
+                                              ? 'Verified'
+                                              : 'Verify',
+                                          style: TextStyle(
+                                            fontSize: 9.5,
+                                            fontWeight: FontWeight.w700,
+                                            color: person.isPhoneVerified
+                                                ? const Color(0xFF00E599)
+                                                : AppColors.textMuted,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
                             ],
                           ),
                           const SizedBox(height: 2),
@@ -213,6 +291,43 @@ class _PeopleListTileState extends State<PeopleListTile> {
             ],
           ),
 
+          if (assignedCount == 0 && bill.items.isNotEmpty)
+            TextButton.icon(
+              icon: const Icon(Icons.playlist_add),
+              label: const Text('Assign items'),
+              onPressed: () {
+                showModalBottomSheet<void>(
+                  context: context,
+                  useSafeArea: true,
+                  builder: (sheet) => ListView(
+                    shrinkWrap: true,
+                    children: [
+                      ListTile(
+                        title: Text('Assign to ${person.name}'),
+                        subtitle: const Text('Tap a dish to edit its split.'),
+                      ),
+                      for (final item in bill.items)
+                        ListTile(
+                          title: Text(item.name),
+                          trailing: const Icon(Icons.chevron_right),
+                          onTap: () {
+                            Navigator.pop(sheet);
+                            showDialog<void>(
+                              context: context,
+                              builder: (_) => AllocationDialog(
+                                item: item,
+                                bill: bill,
+                                onSave: (a) =>
+                                    widget.state.setAllocation(item.id, a),
+                              ),
+                            );
+                          },
+                        ),
+                    ],
+                  ),
+                );
+              },
+            ),
           // Inline Photo Edit Row
           if (_isEditingPhoto) ...[
             const SizedBox(height: 8),
@@ -222,9 +337,12 @@ class _PeopleListTileState extends State<PeopleListTile> {
                   child: TextField(
                     controller: TextEditingController(text: _photoEditInput)
                       ..selection = TextSelection.collapsed(
-                          offset: _photoEditInput.length),
+                        offset: _photoEditInput.length,
+                      ),
                     style: const TextStyle(
-                        fontSize: 11, color: AppColors.textPrimary),
+                      fontSize: 11,
+                      color: AppColors.textPrimary,
+                    ),
                     decoration: const InputDecoration(
                       hintText: 'Paste image photo URL...',
                       isDense: true,
@@ -236,7 +354,9 @@ class _PeopleListTileState extends State<PeopleListTile> {
                 ElevatedButton(
                   style: ElevatedButton.styleFrom(
                     padding: const EdgeInsets.symmetric(
-                        horizontal: 8, vertical: 4),
+                      horizontal: 8,
+                      vertical: 4,
+                    ),
                   ),
                   onPressed: () {
                     widget.state.setPersonPhoto(person.id, _photoEditInput);
@@ -270,15 +390,14 @@ class _PeopleListTileState extends State<PeopleListTile> {
                 icon: const Icon(Icons.check, size: 12),
                 label: const Text('Paid all', style: TextStyle(fontSize: 11)),
                 style: OutlinedButton.styleFrom(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 4,
+                  ),
                 ),
               ),
               if (isPayer)
-                const AppBadge(
-                  variant: BadgeVariant.success,
-                  label: 'Payer',
-                ),
+                const AppBadge(variant: BadgeVariant.success, label: 'Payer'),
             ],
           ),
         ],

@@ -7,8 +7,6 @@ import {
   Eye,
   RotateCcw,
   Trash2,
-  Lock,
-  ShieldCheck,
   Camera,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -53,82 +51,37 @@ export function VisionStepUpload({
   }
 
   return (
-    <div className="rounded-2xl border border-slate-200/90 bg-slate-50/70 p-4 space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2.5">
-          <span className="flex size-6 items-center justify-center rounded-full bg-blue-600 text-[11px] font-bold text-white shadow-sm">
-            2
-          </span>
-          <div>
-            <h3 className="text-sm font-bold text-slate-900">Upload Receipt Image</h3>
-            <p className="text-[11px] text-slate-500 font-normal">
-              Supports PNG, JPG, JPEG, WEBP, HEIC photos of any receipt or invoice.
-            </p>
-          </div>
-        </div>
+    <div className="space-y-3.5">
+      <input
+        ref={cameraInputRef as React.LegacyRef<HTMLInputElement>}
+        type="file"
+        accept="image/*"
+        capture="environment"
+        className="hidden"
+        onChange={(e) => {
+          if (e.target.files?.[0]) onFileSelect(e.target.files[0])
+        }}
+      />
+      <input
+        ref={fileInputRef as React.LegacyRef<HTMLInputElement>}
+        type="file"
+        accept="image/*,.heic,.heif,.jpg,.jpeg,.png,.webp,.svg"
+        className="hidden"
+        onChange={(e) => {
+          if (e.target.files?.[0]) onFileSelect(e.target.files[0])
+        }}
+      />
 
-        <div className="flex items-center gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={onLoadSample}
-            className="gap-1.5 text-xs font-semibold bg-white border-slate-200/90 hover:bg-slate-50 shadow-2xs text-slate-800"
-          >
-            <Sparkles className="size-3.5 text-amber-500 fill-amber-500" />
-            Try Sample Receipt
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => cameraInputRef.current?.click()}
-            className="gap-1.5 text-xs font-semibold bg-white border-slate-200/90 hover:bg-slate-50 shadow-2xs text-slate-800"
-          >
-            <Camera className="size-3.5 text-indigo-600" />
-            Camera
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            onClick={() => fileInputRef.current?.click()}
-            className="gap-1.5 text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm"
-          >
-            <UploadCloud className="size-3.5" />
-            Upload Photo
-          </Button>
-          <input
-            ref={cameraInputRef as React.LegacyRef<HTMLInputElement>}
-            type="file"
-            accept="image/*"
-            capture="environment"
-            className="hidden"
-            onChange={(e) => {
-              if (e.target.files?.[0]) onFileSelect(e.target.files[0])
-            }}
-          />
-          <input
-            ref={fileInputRef as React.LegacyRef<HTMLInputElement>}
-            type="file"
-            accept="image/*,.heic,.heif,.jpg,.jpeg,.png,.webp,.svg"
-            className="hidden"
-            onChange={(e) => {
-              if (e.target.files?.[0]) onFileSelect(e.target.files[0])
-            }}
-          />
-        </div>
-      </div>
-
-      {/* Active Lottie Vector Scanning Screen OR Preview Card OR Upload Dropzone */}
+      {/* Active Lottie Vector Scanning Screen OR Preview Card OR Reference Upload Dropzone */}
       {loading ? (
-        <div className="relative overflow-hidden rounded-2xl border-2 border-emerald-500/30 bg-gradient-to-b from-emerald-50 via-white to-background p-6 shadow-xl text-center space-y-4 animate-in fade-in zoom-in-95 duration-300">
+        <div className="relative overflow-hidden rounded-2xl border-2 border-emerald-500/30 bg-gradient-to-b from-emerald-50 via-white to-background p-6 shadow-sm text-center space-y-4 animate-in fade-in zoom-in-95 duration-300">
           <div className="absolute -top-24 left-1/2 -translate-x-1/2 w-96 h-48 bg-emerald-500/15 blur-3xl pointer-events-none rounded-full" />
 
           <div className="relative z-10 flex flex-col items-center">
             <LottieScannerAnimation
               width="100%"
-              height={220}
-              className="max-w-[420px] drop-shadow-[0_12px_24px_rgba(61,173,100,0.18)]"
+              height={210}
+              className="max-w-[400px] drop-shadow-[0_12px_24px_rgba(61,173,100,0.18)]"
             />
 
             <div className="mt-3 space-y-2 max-w-md w-full">
@@ -145,7 +98,7 @@ export function VisionStepUpload({
               </h4>
 
               <p className="text-xs text-slate-500">
-                100% resolution-independent vector Lottie scanner analyzing {imageName || 'document'}
+                Analyzing {imageName || 'receipt document'}
               </p>
 
               <div className="w-full bg-slate-200/80 rounded-full h-1.5 overflow-hidden mt-3">
@@ -160,24 +113,24 @@ export function VisionStepUpload({
           </div>
         </div>
       ) : imageSrc ? (
-        <div className="relative overflow-hidden rounded-xl border border-slate-200/90 bg-white p-3 shadow-xs">
+        <div className="relative overflow-hidden rounded-2xl border border-slate-200/90 bg-slate-50/70 p-3.5 shadow-2xs">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
-              <div className="relative size-14 shrink-0 overflow-hidden rounded-lg border border-slate-200 bg-zinc-50 shadow-2xs">
+              <div className="relative size-14 shrink-0 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xs">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img src={imageSrc} alt="Receipt preview" className="size-full object-cover" />
               </div>
               <div className="min-w-0 space-y-0.5">
                 <p className="truncate text-xs font-bold text-slate-900">
-                  {imageName || 'WhatsApp Image 2026-10-14 at 1.56.39 PM.jpeg'}
+                  {imageName || 'Uploaded Receipt'}
                 </p>
                 <p className="text-[11px] text-slate-500 font-normal">
-                  {imageMeta || '2560 × 1920 · 2.4 MB'}
+                  {imageMeta || 'Ready for extraction'}
                 </p>
                 <div className="pt-0.5">
                   <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 border border-emerald-200/70">
                     <span className="size-1.5 rounded-full bg-emerald-500" />
-                    Ready for OCR & product extraction
+                    Ready for OCR &amp; product extraction
                   </span>
                 </div>
               </div>
@@ -185,6 +138,7 @@ export function VisionStepUpload({
 
             <div className="flex items-center gap-1.5">
               <Button
+                type="button"
                 variant="outline"
                 size="sm"
                 onClick={() => {
@@ -196,6 +150,7 @@ export function VisionStepUpload({
                 Preview
               </Button>
               <Button
+                type="button"
                 variant="outline"
                 size="sm"
                 onClick={() => fileInputRef.current?.click()}
@@ -205,6 +160,7 @@ export function VisionStepUpload({
                 Change
               </Button>
               <Button
+                type="button"
                 variant="ghost"
                 size="icon"
                 onClick={onReset}
@@ -226,42 +182,51 @@ export function VisionStepUpload({
           onDrop={handleDrop}
           onClick={() => fileInputRef.current?.click()}
           className={cn(
-            'group flex cursor-pointer flex-col items-center justify-center gap-3 rounded-xl border-2 border-dashed p-8 text-center transition-all bg-white',
+            'group flex cursor-pointer flex-col items-center justify-center gap-3 rounded-2xl border-2 border-dashed px-6 py-8 sm:py-10 text-center transition-all',
             dragOver
-              ? 'border-indigo-600 bg-indigo-50/20 scale-[0.99]'
-              : 'border-slate-200 hover:border-indigo-400 hover:bg-slate-50/50'
+              ? 'border-[#2563EB] bg-[#EFF6FF]/80 scale-[0.995]'
+              : 'border-[#C7DAF9] bg-[#F8FAFF]/80 hover:border-[#3B82F6] hover:bg-[#EFF6FF]/50'
           )}
         >
-          <div className="flex size-12 items-center justify-center rounded-full bg-indigo-50 text-indigo-600 group-hover:scale-110 transition-transform">
-            <UploadCloud className="size-6" />
+          <div className="flex size-12 items-center justify-center rounded-2xl bg-[#E8F0FE] text-[#2563EB] group-hover:scale-105 transition-transform shadow-2xs">
+            <UploadCloud className="size-6 stroke-[2]" />
           </div>
           <div className="space-y-1">
-            <p className="text-sm font-semibold text-slate-900">Click to upload or drag & drop bill image</p>
-            <p className="text-xs text-slate-500">Supports PNG, JPG, JPEG, WEBP photos of any receipt or invoice</p>
+            <p className="text-[15px] sm:text-base font-bold text-slate-900">
+              Drop your receipt here
+            </p>
+            <p className="text-xs sm:text-[13px] text-slate-500">
+              or click to browse from your device
+            </p>
+            <p className="text-[11px] text-slate-400 pt-0.5">
+              Supports PNG, JPG, JPEG, WEBP, HEIC (max 10 MB)
+            </p>
+          </div>
+
+          <div
+            className="flex flex-wrap items-center justify-center gap-2 pt-1"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              onClick={onLoadSample}
+              className="inline-flex items-center gap-1 rounded-full border border-slate-200/90 bg-white/90 px-3 py-1 text-[11px] font-medium text-slate-600 hover:border-blue-200 hover:text-blue-700 transition-colors cursor-pointer shadow-2xs"
+            >
+              <Sparkles className="size-3 text-amber-500" />
+              Try Sample Receipt
+            </button>
+            <button
+              type="button"
+              onClick={() => cameraInputRef.current?.click()}
+              className="inline-flex items-center gap-1 rounded-full border border-slate-200/90 bg-white/90 px-3 py-1 text-[11px] font-medium text-slate-600 hover:border-blue-200 hover:text-blue-700 transition-colors cursor-pointer shadow-2xs"
+            >
+              <Camera className="size-3 text-blue-600" />
+              Camera
+            </button>
           </div>
         </div>
       )}
 
-      {/* Google Drive Encrypted Vault Notice */}
-      <div className="rounded-xl border border-indigo-200/90 bg-indigo-50/40 p-3 space-y-1.5">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <ShieldCheck className="size-4 text-indigo-600" />
-            <span className="text-xs font-bold text-slate-900">Backup to Google Drive (Group Encrypted)</span>
-          </div>
-          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 border border-emerald-300 px-2 py-0.5 text-[10px] font-bold text-emerald-800">
-            <Lock className="size-2.5" />
-            AES-256 Enabled
-          </span>
-        </div>
-        <p className="text-[11px] text-slate-600 leading-relaxed">
-          When this bill is scanned, the receipt photo is encrypted into random ciphertext before uploading to your Google Drive folder:
-          <code className="bg-white border border-indigo-200 px-1 py-0.5 rounded font-mono text-[10px] text-indigo-900 mx-1">
-            SplitLedger Vault / [Group Name]
-          </code>.
-          Anyone who gets the Google Drive link sees only unreadable code; the secret unlock key stays strictly with verified group members.
-        </p>
-      </div>
     </div>
   )
 }

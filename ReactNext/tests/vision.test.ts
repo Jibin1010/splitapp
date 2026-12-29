@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { parseReceiptResponse } from '@/lib/vision-parser'
+import { POST as visionPost } from '@/app/api/vision/route'
 
 describe('parseReceiptResponse', () => {
   it('correctly extracts exact raw text and calculates items from the user receipt', () => {
@@ -262,5 +263,130 @@ Total 300.00
     expect(eq['p-sindhu']).toBe(25.0)
     expect(eq['p-smeety']).toBe(25.0)
     expect(eq['p-jijo']).toBe(25.0)
+  })
+})
+
+describe('POST /api/vision background model routing & privacy', () => {
+  const originalApiKey = process.env.NVIDIA_API_KEY
+  const originalOpenRouterKey = process.env.OPENROUTER_API_KEY
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+    if (originalApiKey === undefined) {
+      delete process.env.NVIDIA_API_KEY
+    } else {
+      process.env.NVIDIA_API_KEY = originalApiKey
+    }
+    if (originalOpenRouterKey === undefined) {
+      delete process.env.OPENROUTER_API_KEY
+    } else {
+      process.env.OPENROUTER_API_KEY = originalOpenRouterKey
+    }
+  })
+
+  it('always tries OpenRouter with Nemotron 3.5 Super VL first when configured', async () => {
+    process.env.OPENROUTER_API_KEY = 'test-openrouter-key'
+    delete process.env.NVIDIA_API_KEY
+
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          choices: [
+            {
+              message: {
+                content: `\`\`\`raw_text\nPrimary Bistro\n1x Pasta 220.00\nTotal: 220.00\n\`\`\`\n\`\`\`json\n{"vendor":"Primary Bistro","items":[{"name":"Pasta","quantity":1,"unit_price":220,"total":220}],"grand_total":220}\n\`\`\``,
+              },
+            },
+          ],
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      )
+    )
+
+    const req = new Request('http://localhost/api/vision', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        image: 'data:image/jpeg;base64,/9j/4AAQ',
+        prompt: 'Extract receipt',
+      }),
+    })
+
+    const res = await visionPost(req)
+    expect(res.status).toBe(200)
+    const payload = await res.json()
+
+    expect(fetchSpy).toHaveBeenCalledTimes(1)
+    const url = String(fetchSpy.mock.calls[0]?.[0])
+    expect(url).toContain('openrouter.ai')
+    const sentBody = JSON.parse(String(fetchSpy.mock.calls[0]?.[1]?.body))
+    expect(sentBody.model).toBe('nvidia/nemotron-3.5-super-vl:free')
+    expect(payload.vendor).toBe('Primary Bistro')
+  })
+
+  it('silently fails over from OpenRouter to NVIDIA NIM in the background without exposing details', async () => {
+    process.env.OPENROUTER_API_KEY = 'test-openrouter-key'
+    process.env.NVIDIA_API_KEY = 'test-nim-key'
+
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      // OpenRouter candidate 1 times out or 504s
+      .mockResolvedValueOnce(new Response('OpenRouter 504', { status: 504 }))
+      // NVIDIA NIM candidate 1 succeeds
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            choices: [
+              {
+                message: {
+                  content: `\`\`\`raw_text\nCafe Test\n1x Coffee 100.00\nTotal: 100.00\n\`\`\`\n\`\`\`json\n{"vendor":"Cafe Test","items":[{"name":"Coffee","quantity":1,"unit_price":100,"total":100}],"grand_total":100}\n\`\`\``,
+                },
+              },
+            ],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        )
+      )
+
+    const req = new Request('http://localhost/api/vision', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        image: 'data:image/jpeg;base64,/9j/4AAQ',
+        prompt: 'Extract receipt',
+      }),
+    })
+
+    const res = await visionPost(req)
+    expect(res.status).toBe(200)
+    const rawBody = await res.text()
+    const payload = JSON.parse(rawBody)
+
+    expect(fetchSpy).toHaveBeenCalledTimes(2)
+    // Second call was to NIM
+    expect(String(fetchSpy.mock.calls[1]?.[0])).toContain('nvidia.com')
+    expect(JSON.parse(String(fetchSpy.mock.calls[1]?.[1]?.body)).model).toBe('nvidia/nemotron-3.5-super-vl-120b-a12b')
+
+    expect(payload.ok).toBe(true)
+    expect(payload.vendor).toBe('Cafe Test')
+    expect(payload.model).toBeUndefined()
+    expect(payload.fallbackUsed).toBeUndefined()
+    expect(rawBody).not.toMatch(/nvidia|diffusiongemma|nemotron|llama|openrouter|fallback/i)
+  })
+
+  it('does not expose provider or env var names when both API keys are missing', async () => {
+    delete process.env.NVIDIA_API_KEY
+    delete process.env.OPENROUTER_API_KEY
+
+    const req = new Request('http://localhost/api/vision', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ image: 'data:image/jpeg;base64,/9j/4AAQ' }),
+    })
+
+    const res = await visionPost(req)
+    expect(res.status).toBe(500)
+    const rawBody = await res.text()
+    expect(rawBody).not.toMatch(/nvidia|openrouter|model|api_key/i)
   })
 })

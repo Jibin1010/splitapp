@@ -1,4 +1,4 @@
-import 'dart:math' as math;
+import 'settlement_transfer_card.dart';
 import 'package:flutter/material.dart';
 import '../../../core/money.dart';
 import '../../../models/split_types.dart';
@@ -16,30 +16,43 @@ class SettlementGraphView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final bill = state.bill;
-    final activeResult = state.result ?? state.preview;
+    final activeResult = state.currentResult;
     final currency = bill.currency;
     final settlements = activeResult.settlements;
 
-    // Head payers (creditors)
-    final headPayers = bill.people.where((p) => p.paidAmount > 0).toList();
-    final primaryHead = headPayers.isNotEmpty
-        ? headPayers.first
-        : bill.people.isNotEmpty
-            ? bill.people.first
-            : Person(id: 'head', name: 'Maya', paidAmount: 246000);
-
-    // Debtors (people who owe money or have transfers)
-    final debtors = bill.people.where((p) {
-      final net = activeResult.people[p.id]?.net ?? 0;
-      return net < 0;
-    }).toList();
-
-    // Fallback debtors if empty (e.g. for preview)
-    final displayDebtors = debtors.isNotEmpty
-        ? debtors
-        : bill.people.where((p) => p.id != primaryHead.id).toList();
-
     final activePerson = state.activePerson;
+    if (settlements.isEmpty) {
+      return Padding(
+        padding: const EdgeInsets.all(18),
+        child: Text(
+          bill.people.length < 2
+              ? 'Add at least two people to see transfers.'
+              : activeResult.valid
+              ? 'Everyone is settled.'
+              : 'Finish assigning items and record payments to see transfers.',
+        ),
+      );
+    }
+    final people = {for (final person in bill.people) person.id: person};
+    if (settlements.length > 3 ||
+        settlements.map((transfer) => transfer.toPersonId).toSet().length > 1) {
+      return Column(
+        children: [
+          for (final transfer in settlements)
+            SettlementTransferCard(
+              settlement: transfer,
+              from: people[transfer.fromPersonId]!,
+              to: people[transfer.toPersonId]!,
+              currency: currency,
+              activePerson: activePerson,
+            ),
+        ],
+      );
+    }
+    final primaryHead = people[settlements.first.toPersonId]!;
+    final displayDebtors = [
+      for (final transfer in settlements) people[transfer.fromPersonId]!,
+    ];
 
     return Column(
       children: [
@@ -53,7 +66,7 @@ class SettlementGraphView extends StatelessWidget {
           builder: (context, constraints) {
             final width = constraints.maxWidth;
             const height = 110.0;
-            final count = math.max(1, displayDebtors.length);
+            final count = displayDebtors.length;
 
             // Compute positions
             final List<double> debtorXList = [];
@@ -62,7 +75,9 @@ class SettlementGraphView extends StatelessWidget {
             for (int i = 0; i < count; i++) {
               final debtor = displayDebtors[i];
               // Find settlement from debtor to head
-              final s = settlements.where((set) => set.fromPersonId == debtor.id).firstOrNull;
+              final s = settlements
+                  .where((set) => set.fromPersonId == debtor.id)
+                  .firstOrNull;
               final net = activeResult.people[debtor.id]?.net ?? 0;
               final amt = s?.amount ?? (net < 0 ? -net : 0);
               amounts.add(formatMoney(amt, currency));
@@ -142,9 +157,9 @@ class SettlementGraphView extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
       decoration: BoxDecoration(
-        color: const Color(0xFF141926),
+        color: const Color(0xff20211e),
         borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: const Color(0xFFFFB800), width: 1.8),
+        border: Border.all(color: const Color(0xfffc8c61), width: 1.8),
         boxShadow: const [
           BoxShadow(
             color: Color(0x3DFFB800),
@@ -165,49 +180,58 @@ class SettlementGraphView extends StatelessWidget {
             ring: false,
           ),
           const SizedBox(width: 12),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Text('👑', style: TextStyle(fontSize: 13)),
-                  const SizedBox(width: 6),
-                  Text(
-                    head.name,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 15,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 2),
-              RichText(
-                text: TextSpan(
+          Flexible(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Row(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    const TextSpan(
-                      text: 'Paid ',
-                      style: TextStyle(
-                        color: Color(0xFFFFC043),
-                        fontSize: 12,
-                        fontWeight: FontWeight.w500,
-                      ),
+                    const Icon(
+                      Icons.star_rounded,
+                      color: Color(0xffff986f),
+                      size: 16,
                     ),
-                    TextSpan(
-                      text: formatMoney(head.paidAmount, currency),
-                      style: const TextStyle(
-                        color: Color(0xFFFFC043),
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w900,
+                    const SizedBox(width: 6),
+                    Flexible(
+                      child: Text(
+                        head.name,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 15,
+                          fontWeight: FontWeight.w800,
+                        ),
                       ),
                     ),
                   ],
                 ),
-              ),
-            ],
+                const SizedBox(height: 2),
+                RichText(
+                  text: TextSpan(
+                    style: const TextStyle(fontFamily: 'Manrope'),
+                    children: [
+                      const TextSpan(
+                        text: 'Paid ',
+                        style: TextStyle(
+                          color: Color(0xfffc8c61),
+                          fontSize: 12,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                      TextSpan(
+                        text: formatMoney(head.paidAmount, currency),
+                        style: const TextStyle(
+                          color: Color(0xfffc8c61),
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
           ),
         ],
       ),
@@ -228,7 +252,7 @@ class SettlementGraphView extends StatelessWidget {
         alignment: Alignment.center,
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
         decoration: BoxDecoration(
-          color: const Color(0xFF111624),
+          color: const Color(0xff20211e),
           borderRadius: BorderRadius.circular(16),
           border: Border.all(color: const Color(0xFF333E56), width: 1.2),
           boxShadow: const [
@@ -244,7 +268,7 @@ class SettlementGraphView extends StatelessWidget {
           child: Text(
             amount,
             style: const TextStyle(
-              color: Color(0xFFFFC043),
+              color: Color(0xfffc8c61),
               fontSize: 11.5,
               fontWeight: FontWeight.w800,
             ),
@@ -263,16 +287,18 @@ class SettlementGraphView extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 8),
       decoration: BoxDecoration(
-        color: const Color(0xFF141926),
+        color: const Color(0xff20211e),
         borderRadius: BorderRadius.circular(20),
         border: Border.all(
-          color: isYou ? const Color(0xFF6366F1).withValues(alpha: 0.6) : const Color(0xFF222B3D),
+          color: isYou
+              ? const Color(0xfffc8c61).withValues(alpha: 0.6)
+              : const Color(0xFF222B3D),
           width: isYou ? 1.4 : 1.0,
         ),
         boxShadow: isYou
             ? [
                 BoxShadow(
-                  color: const Color(0xFF6366F1).withValues(alpha: 0.15),
+                  color: const Color(0xfffc8c61).withValues(alpha: 0.15),
                   blurRadius: 12,
                   offset: const Offset(0, 4),
                 ),
@@ -288,7 +314,10 @@ class SettlementGraphView extends StatelessWidget {
             decoration: isYou
                 ? BoxDecoration(
                     shape: BoxShape.circle,
-                    border: Border.all(color: const Color(0xFF818CF8), width: 2.2),
+                    border: Border.all(
+                      color: const Color(0xfffc8c61),
+                      width: 2.2,
+                    ),
                     boxShadow: const [
                       BoxShadow(
                         color: Color(0x66818CF8),
@@ -326,7 +355,7 @@ class SettlementGraphView extends StatelessWidget {
                   const Text(
                     '• YOU',
                     style: TextStyle(
-                      color: Color(0xFF818CF8),
+                      color: Color(0xfffc8c61),
                       fontSize: 11,
                       fontWeight: FontWeight.w900,
                     ),
@@ -357,58 +386,57 @@ class SettlementGraphView extends StatelessWidget {
   /// Legend Bar below cards
   Widget _buildLegendBar(String headName) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       decoration: BoxDecoration(
-        color: const Color(0xFF141926),
+        color: const Color(0xff20211e),
         borderRadius: BorderRadius.circular(20),
         border: Border.all(color: const Color(0xFF222B3D)),
       ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const Icon(
-            Icons.arrow_right_alt_rounded,
-            color: Color(0xFFFFB800),
-            size: 18,
-          ),
-          const SizedBox(width: 6),
-          Text(
-            'Pays to $headName',
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 11,
-              fontWeight: FontWeight.w600,
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(
+              Icons.arrow_right_alt_rounded,
+              color: Color(0xfffc8c61),
+              size: 18,
             ),
-          ),
-          const SizedBox(width: 14),
-          Container(
-            width: 1,
-            height: 14,
-            color: const Color(0xFF2A344A),
-          ),
-          const SizedBox(width: 14),
-          Container(
-            padding: const EdgeInsets.all(2),
-            decoration: BoxDecoration(
-              color: const Color(0xFF282112),
-              borderRadius: BorderRadius.circular(4),
+            const SizedBox(width: 6),
+            Text(
+              'Pays to $headName',
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+              ),
             ),
-            child: const Icon(
-              Icons.add_rounded,
-              color: Color(0xFFFFC043),
-              size: 11,
+            const SizedBox(width: 10),
+            Container(width: 1, height: 14, color: const Color(0xFF2A344A)),
+            const SizedBox(width: 10),
+            Container(
+              padding: const EdgeInsets.all(2),
+              decoration: BoxDecoration(
+                color: const Color(0xFF282112),
+                borderRadius: BorderRadius.circular(4),
+              ),
+              child: const Icon(
+                Icons.add_rounded,
+                color: Color(0xfffc8c61),
+                size: 11,
+              ),
             ),
-          ),
-          const SizedBox(width: 6),
-          const Text(
-            'Amount to transfer',
-            style: TextStyle(
-              color: Color(0xFFFFC043),
-              fontSize: 11,
-              fontWeight: FontWeight.w600,
+            const SizedBox(width: 6),
+            const Text(
+              'Amount to transfer',
+              style: TextStyle(
+                color: Color(0xfffc8c61),
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

@@ -1,17 +1,25 @@
 'use client'
 
 import * as React from 'react'
-import { PhoneVerificationCard } from '@/components/PhoneVerification'
+import { PhoneVerificationCard, PhoneVerificationSuccessDetails } from '@/components/PhoneVerification'
 
 interface WhatsAppVerifyProps {
-  onSuccess?: () => void
+  onSuccess?: (phone?: string, details?: PhoneVerificationSuccessDetails) => void
+  onRequireGoogleFirst?: () => void
+  redirectOnSuccess?: boolean
 }
 
-export function WhatsAppVerify({ onSuccess }: WhatsAppVerifyProps) {
+export function WhatsAppVerify({
+  onSuccess,
+  onRequireGoogleFirst,
+  redirectOnSuccess = true,
+}: WhatsAppVerifyProps) {
   return (
     <PhoneVerificationCard
-      onSuccess={(_phone) => {
-        onSuccess?.()
+      redirectOnSuccess={redirectOnSuccess}
+      onRequireGoogleFirst={onRequireGoogleFirst}
+      onSuccess={(phone, details) => {
+        onSuccess?.(phone, details)
       }}
     />
   )

@@ -36,10 +36,18 @@ dependencies:
   cupertino_icons: ^1.0.8
   shared_preferences: ^2.5.6
   http: ^1.6.0
+  google_sign_in: ^7.2.0
+  url_launcher: ^6.3.2
+  cryptography: ^2.7.0
+  flutter_secure_storage: ^9.2.4
+  share_plus: ^10.1.4
+  printing: ^5.14.2
+  pdf: ^3.11.3
   intl: ^0.20.3
   file_picker: ^8.3.7
   uuid: ^4.6.0
   google_fonts: ^8.2.1
+  image: ^4.3.0
 
 dev_dependencies:
   flutter_test:
@@ -67,6 +75,22 @@ flutter:
   # included with your application, so that you can use the icons in
   # the material Icons class.
   uses-material-design: true
+  assets:
+    - assets/guest_check/
+    - assets/house_special/
+    - assets/fonts/fraunces-OFL.txt
+    - assets/fonts/manrope-OFL.txt
+    - assets/fonts/dmmono-OFL.txt
+  fonts:
+    - family: Manrope
+      fonts:
+        - asset: assets/fonts/Manrope.ttf
+    - family: LedgerItalic
+      fonts:
+        - asset: assets/fonts/Fraunces.ttf
+    - family: DMMono
+      fonts:
+        - asset: assets/fonts/DMMono.ttf
 
   # To add assets to your application, add an assets section, like this:
   # assets:

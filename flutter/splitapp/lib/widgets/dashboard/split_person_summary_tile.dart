@@ -35,30 +35,33 @@ class SplitPersonSummaryTile extends StatelessWidget {
           photo: person.photo,
           size: AvatarSize.sm,
         ),
-        title: Row(
+        title: Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          runSpacing: 5,
+          spacing: 12,
           children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    person.name,
-                    style: const TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.textPrimary,
-                    ),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  person.name,
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.textPrimary,
                   ),
-                  Text(
-                    'Paid ${formatMoney(personResult.paid, bill.currency)}${contribs.isNotEmpty ? ' · ${contribs.length} ${contribs.length == 1 ? 'item' : 'items'}' : ''}',
-                    style:
-                        const TextStyle(fontSize: 11, color: AppColors.textMuted),
+                ),
+                Text(
+                  'Paid ${formatMoney(personResult.paid, bill.currency)}${contribs.isNotEmpty ? ' · ${contribs.length} ${contribs.length == 1 ? 'item' : 'items'}' : ''}',
+                  style: const TextStyle(
+                    fontSize: 11,
+                    color: AppColors.textMuted,
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
             Column(
-              crossAxisAlignment: CrossAxisAlignment.end,
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
                   formatMoney(personResult.share, bill.currency),
@@ -73,8 +76,8 @@ class SplitPersonSummaryTile extends StatelessWidget {
                   isPositive
                       ? 'gets back ${formatMoney(personResult.net, bill.currency)}'
                       : isNegative
-                          ? 'owes ${formatMoney(-personResult.net, bill.currency)}'
-                          : 'settled',
+                      ? 'owes ${formatMoney(-personResult.net, bill.currency)}'
+                      : 'settled',
                   style: TextStyle(
                     fontSize: 11,
                     fontWeight: FontWeight.w500,
@@ -82,8 +85,8 @@ class SplitPersonSummaryTile extends StatelessWidget {
                     color: isPositive
                         ? AppColors.success
                         : isNegative
-                            ? AppColors.danger
-                            : AppColors.textMuted,
+                        ? AppColors.danger
+                        : AppColors.textMuted,
                   ),
                 ),
               ],
@@ -107,79 +110,88 @@ class SplitPersonSummaryTile extends StatelessWidget {
                   )
                 else ...[
                   for (final entry in contribs) ...[
-                    Builder(builder: (ctx) {
-                      final item = bill.items.firstWhere(
-                        (i) => i.id == entry.key,
-                        orElse: () => ProductItem(
-                          id: entry.key,
-                          name: 'Removed product',
-                          quantity: 1,
-                          unitPrice: 0,
-                          allocation: Allocation.equal(const []),
-                        ),
-                      );
-                      return Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 2),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Expanded(
-                              child: Text(
-                                item.name.isEmpty
-                                    ? 'Untitled product'
-                                    : item.name,
-                                style: const TextStyle(
+                    Builder(
+                      builder: (ctx) {
+                        final item = bill.items.firstWhere(
+                          (i) => i.id == entry.key,
+                          orElse: () => ProductItem(
+                            id: entry.key,
+                            name: 'Removed product',
+                            quantity: 1,
+                            unitPrice: 0,
+                            allocation: Allocation.equal(const []),
+                          ),
+                        );
+                        return Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 2),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  item.name.isEmpty
+                                      ? 'Untitled product'
+                                      : item.name,
+                                  style: const TextStyle(
                                     fontSize: 11,
-                                    color: AppColors.textSecondary),
+                                    color: AppColors.textSecondary,
+                                  ),
+                                ),
                               ),
-                            ),
-                            Text(
-                              formatMoney(entry.value, bill.currency),
-                              style: const TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w600,
-                                fontFamily: 'monospace',
-                                color: AppColors.textPrimary,
+                              Text(
+                                formatMoney(entry.value, bill.currency),
+                                style: const TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w600,
+                                  fontFamily: 'monospace',
+                                  color: AppColors.textPrimary,
+                                ),
                               ),
-                            ),
-                          ],
-                        ),
-                      );
-                    }),
+                            ],
+                          ),
+                        );
+                      },
+                    ),
                   ],
                   for (final adj in bill.adjustments) ...[
-                    Builder(builder: (ctx) {
-                      final amt =
-                          result.adjustmentAllocations[adj.id]?[person.id] ?? 0;
-                      if (amt == 0) return const SizedBox.shrink();
-                      return Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 2),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Expanded(
-                              child: Text(
-                                adj.label.isEmpty ? adj.kind.label : adj.label,
-                                style: const TextStyle(
+                    Builder(
+                      builder: (ctx) {
+                        final amt =
+                            result.adjustmentAllocations[adj.id]?[person.id] ??
+                            0;
+                        if (amt == 0) return const SizedBox.shrink();
+                        return Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 2),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  adj.label.isEmpty
+                                      ? adj.kind.label
+                                      : adj.label,
+                                  style: const TextStyle(
                                     fontSize: 11,
-                                    color: AppColors.textSecondary),
+                                    color: AppColors.textSecondary,
+                                  ),
+                                ),
                               ),
-                            ),
-                            Text(
-                              formatMoney(amt, bill.currency),
-                              style: TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w600,
-                                fontFamily: 'monospace',
-                                color: amt < 0
-                                    ? AppColors.success
-                                    : AppColors.textPrimary,
+                              Text(
+                                formatMoney(amt, bill.currency),
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w600,
+                                  fontFamily: 'monospace',
+                                  color: amt < 0
+                                      ? AppColors.success
+                                      : AppColors.textPrimary,
+                                ),
                               ),
-                            ),
-                          ],
-                        ),
-                      );
-                    }),
+                            ],
+                          ),
+                        );
+                      },
+                    ),
                   ],
                 ],
               ],

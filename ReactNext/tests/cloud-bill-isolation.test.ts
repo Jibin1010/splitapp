@@ -5,6 +5,7 @@ import {
   resetActiveBillForUser,
   getUserBills,
   getBillByIdForUser,
+  deleteBillForUser,
   clearBillRepositoryMemory,
 } from '@/lib/cloud-bill/bill-repository'
 import type { Bill } from '@/types/split'
@@ -237,5 +238,88 @@ describe('Server-Side 5NF Multi-Tenant Bill & Group Data Isolation', () => {
     // Charlie (userB_id) cannot load Alice's bill
     const loadedByCharlie = await getBillByIdForUser(userB_id, billA.id, { name: 'Charlie Brown' })
     expect(loadedByCharlie).toBeNull()
+  })
+
+  it('10. should delete a group bill and its vault receipt for ALL participants in the group, while blocking outsiders', async () => {
+    const {
+      uploadEncryptedReceiptToDrive,
+      saveGroupVaultKey,
+      getGroupVaultKey,
+    } = await import('@/lib/vault/vault-service')
+    const { generateVaultKey, encryptReceipt } = await import('@/lib/crypto/vault-crypto')
+
+    // Alice creates a bill with Bob
+    const billA = await getActiveBillForUser(userA_id, { name: 'Alice Smith' })
+    billA.name = 'Group Dinner'
+    billA.people = [
+      { id: billA.people[0].id, name: 'Alice Smith', paidAmount: 50000 },
+      { id: 'person-bob', name: 'Bob Jones', paidAmount: 0 },
+    ]
+    billA.items = [
+      {
+        id: 'item-pasta',
+        name: 'Pasta',
+        quantity: 1,
+        unitPrice: 50000,
+        allocation: { mode: 'equal', participantIds: [billA.people[0].id, 'person-bob'] },
+      },
+    ]
+
+    // Attach an encrypted vault receipt image
+    const keyBase64 = await generateVaultKey()
+    const { ciphertextBuffer, ivBase64 } = await encryptReceipt(new TextEncoder().encode('receipt-img'), keyBase64)
+    await saveGroupVaultKey({
+      billId: billA.id,
+      keyBase64,
+      userIdentityId: userA_id,
+      members: billA.people,
+    })
+    const vaultFile = await uploadEncryptedReceiptToDrive({
+      billId: billA.id,
+      billName: billA.name,
+      ciphertextBuffer: Buffer.from(ciphertextBuffer),
+      originalFileName: 'dinner.jpg',
+      originalMimeType: 'image/jpeg',
+      ivBase64,
+      userIdentityId: userA_id,
+    })
+    billA.vaultFile = vaultFile
+    await saveActiveBillForUser(userA_id, billA)
+
+    // Both Alice and Bob see the bill & can unlock the vault key
+    expect((await getUserBills(userA_id, { name: 'Alice Smith' })).some((b) => b.id === billA.id)).toBe(true)
+    expect((await getUserBills('person-bob', { name: 'Bob Jones' })).some((b) => b.id === billA.id)).toBe(true)
+    expect((await getGroupVaultKey({ billId: billA.id, requestingIdentityId: userA_id })).success).toBe(true)
+
+    // Outsider Charlie (userB_id) cannot delete Alice & Bob's bill
+    const outsiderDelete = await deleteBillForUser(userB_id, billA.id, { name: 'Charlie Brown' })
+    expect(outsiderDelete.success).toBe(false)
+    if (!outsiderDelete.success) {
+      expect(outsiderDelete.status).toBe(403)
+    }
+
+    // Alice (or any group member) deletes the bill
+    const deleteRes = await deleteBillForUser(userA_id, billA.id, { name: 'Alice Smith' })
+    expect(deleteRes.success).toBe(true)
+
+    // Bill is completely gone for BOTH Alice and Bob
+    expect((await getUserBills(userA_id, { name: 'Alice Smith' })).some((b) => b.id === billA.id)).toBe(false)
+    expect((await getUserBills('person-bob', { name: 'Bob Jones' })).some((b) => b.id === billA.id)).toBe(false)
+    expect(await getBillByIdForUser(userA_id, billA.id, { name: 'Alice Smith' })).toBeNull()
+    expect(await getBillByIdForUser('person-bob', billA.id, { name: 'Bob Jones' })).toBeNull()
+
+    // Vault decryption key is also purged
+    const keyAfterDelete = await getGroupVaultKey({
+      billId: billA.id,
+      requestingIdentityId: userA_id,
+      requestingUserName: 'Alice Smith',
+    })
+    expect(keyAfterDelete.success).toBe(false)
+
+    // Stale client autosave cannot resurrect the deleted bill
+    const staleSave = await saveActiveBillForUser('person-bob', billA)
+    expect(staleSave.success).toBe(false)
+    expect(staleSave.status).toBe(410)
+    expect(staleSave.deleted).toBe(true)
   })
 })

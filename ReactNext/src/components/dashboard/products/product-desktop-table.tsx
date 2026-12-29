@@ -5,7 +5,7 @@ import { User } from 'lucide-react'
 import type { Bill, Person, ProductItem } from '@/types/split'
 import { assignedIdsOf, lineTotalOf } from '@/lib/calculations'
 import { formatMoney } from '@/lib/money'
-import { ProductNameInput, ProductQuantityInput, ProductUnitPriceInput } from '@/components/forms/product-form'
+import { ProductNameDisplay, ProductNameInput, ProductQuantityInput, ProductUnitPriceInput } from '@/components/forms/product-form'
 import { cn } from '@/lib/utils'
 import type { BillTotals } from './adjustments-list'
 import { AssignedCell, ModeCell } from './product-cells'
@@ -114,9 +114,10 @@ export function ProductDesktopTable({
                           className="h-6 px-1 font-bold text-sm text-slate-900 border-none bg-transparent hover:bg-white focus:bg-white focus:border-indigo-400"
                         />
                       ) : (
-                        <span className="font-bold text-sm text-slate-900 px-1 truncate">
-                          {item.name || 'Untitled item'}
-                        </span>
+                        <ProductNameDisplay
+                          name={item.name}
+                          className="font-bold text-sm text-slate-900 px-1"
+                        />
                       )}
 
                       {/* Personal Share Pill [👤 ₹450.00] */}

@@ -1,8 +1,6 @@
 import 'package:flutter/material.dart';
-import '../../theme/app_theme.dart';
+import '../receipt_art.dart';
 
-/// Tubik Style Floating Bottom Pill Navigation Bar
-/// Derived directly from the Dribbble shot bottom navigation capsule
 class TubikBottomNav extends StatelessWidget {
   final int currentIndex;
   final ValueChanged<int> onTabSelected;
@@ -17,135 +15,116 @@ class TubikBottomNav extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SafeArea(
-      top: false,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-        child: FittedBox(
-          fit: BoxFit.scaleDown,
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              // Dark Floating Pill Container
-              Container(
-                height: 56,
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                decoration: BoxDecoration(
-                  color: AppColors.surface,
-                  borderRadius: BorderRadius.circular(28),
-                  border: Border.all(color: AppColors.border, width: 1.2),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.5),
-                      blurRadius: 20,
-                      offset: const Offset(0, 8),
-                    ),
-                  ],
+    final landscape =
+        MediaQuery.sizeOf(context).height < 480 &&
+        MediaQuery.sizeOf(context).width > 480;
+    if (landscape) {
+      return Container(
+        width: 56,
+        margin: const EdgeInsets.symmetric(horizontal: 6, vertical: 5),
+        decoration: BoxDecoration(
+          color: ink,
+          borderRadius: BorderRadius.circular(30),
+        ),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+          children: [
+            for (final (index, title, icon) in [
+              (0, 'Home', Icons.space_dashboard_outlined),
+              (2, 'Bill', Icons.receipt_long_outlined),
+              (-1, 'Quick actions', Icons.add_circle),
+              (1, 'Flow', Icons.alt_route_rounded),
+              (3, 'AI Lead', Icons.document_scanner_outlined),
+            ])
+              Flexible(
+                child: IconButton(
+                  tooltip: title,
+                  onPressed: index == -1
+                      ? onAddAction
+                      : () => onTabSelected(index),
+                  icon: Icon(
+                    icon,
+                    color: index == currentIndex || index == -1
+                        ? const Color(0xffff9977)
+                        : paper,
+                  ),
                 ),
-                child: Row(
+              ),
+          ],
+        ),
+      );
+    }
+    Widget destination(int index, String title, IconData icon) {
+      final active = currentIndex == index;
+      return Expanded(
+        child: Semantics(
+          selected: active,
+          button: true,
+          child: Tooltip(
+            message: title,
+            child: InkWell(
+              borderRadius: BorderRadius.circular(26),
+              onTap: () => onTabSelected(index),
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 240),
+                curve: Curves.easeOutCubic,
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                decoration: BoxDecoration(
+                  color: active ? const Color(0xff363733) : Colors.transparent,
+                  borderRadius: BorderRadius.circular(26),
+                ),
+                child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    _buildNavItem(
-                      icon: Icons.home_filled,
-                      index: 0,
-                      label: 'Home',
+                    Icon(
+                      icon,
+                      size: 21,
+                      color: active ? const Color(0xffff9876) : paper,
                     ),
-                    const SizedBox(width: 8),
-                    _buildNavItem(
-                      icon: Icons.insights_rounded,
-                      index: 1,
-                      label: 'Flow',
-                    ),
-                    const SizedBox(width: 8),
-                    _buildNavItem(
-                      icon: Icons.receipt_long_rounded,
-                      index: 2,
-                      label: 'Bill',
-                    ),
-                    const SizedBox(width: 8),
-                    _buildNavItem(
-                      icon: Icons.auto_awesome_rounded,
-                      index: 3,
-                      label: 'AI Lead',
-                      hasBadge: true,
+                    const SizedBox(height: 3),
+                    Text(
+                      index == 3 ? 'Scan' : title,
+                      style: TextStyle(
+                        color: active ? Colors.white : const Color(0xffd8d5cc),
+                        fontSize: 10,
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
                   ],
                 ),
               ),
-
-              const SizedBox(width: 14),
-
-              // Honey Yellow Floating Circle Action Button '+' (Tubik shot Screen 1 & 5)
-              GestureDetector(
-                onTap: onAddAction,
-                child: Container(
-                  width: 54,
-                  height: 54,
-                  decoration: BoxDecoration(
-                    color: AppColors.honeyYellow,
-                    shape: BoxShape.circle,
-                    boxShadow: [
-                      BoxShadow(
-                        color: AppColors.honeyYellow.withValues(alpha: 0.4),
-                        blurRadius: 16,
-                        offset: const Offset(0, 6),
-                      ),
-                    ],
-                  ),
-                  child: const Center(
-                    child: Icon(Icons.add_rounded, color: Colors.black, size: 28),
-                  ),
-                ),
-              ),
-            ],
+            ),
           ),
         ),
-      ),
-    );
-  }
+      );
+    }
 
-  Widget _buildNavItem({
-    required IconData icon,
-    required int index,
-    required String label,
-    bool hasBadge = false,
-  }) {
-    final isSelected = currentIndex == index;
-    return Tooltip(
-      message: label,
-      child: GestureDetector(
-        onTap: () => onTabSelected(index),
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 200),
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-          decoration: BoxDecoration(
-            color: isSelected ? Colors.black : Colors.transparent,
-            borderRadius: BorderRadius.circular(20),
-            border: isSelected
-                ? Border.all(color: Colors.white.withValues(alpha: 0.15), width: 1)
-                : null,
-          ),
-          child: Stack(
-            clipBehavior: Clip.none,
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(14, 6, 14, 10),
+      child: Material(
+        color: ink,
+        borderRadius: BorderRadius.circular(40),
+        child: Padding(
+          padding: const EdgeInsets.all(7),
+          child: Row(
             children: [
-              Icon(
-                icon,
-                size: 20,
-                color: isSelected ? Colors.white : AppColors.textMuted,
-              ),
-              if (hasBadge && !isSelected)
-                Positioned(
-                  top: -2,
-                  right: -2,
-                  child: Container(
-                    width: 6,
-                    height: 6,
-                    decoration: const BoxDecoration(
-                      color: AppColors.coral,
-                      shape: BoxShape.circle,
-                    ),
+              destination(0, 'Home', Icons.space_dashboard_outlined),
+              destination(2, 'Bill', Icons.receipt_long_outlined),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 5),
+                child: IconButton.filled(
+                  tooltip: 'Quick actions',
+                  onPressed: onAddAction,
+                  style: IconButton.styleFrom(
+                    backgroundColor: tomato,
+                    foregroundColor: Colors.white,
+                    minimumSize: const Size.square(50),
                   ),
+                  icon: const Icon(Icons.add_rounded, size: 28),
                 ),
+              ),
+              destination(1, 'Flow', Icons.alt_route_rounded),
+              destination(3, 'AI Lead', Icons.document_scanner_outlined),
             ],
           ),
         ),

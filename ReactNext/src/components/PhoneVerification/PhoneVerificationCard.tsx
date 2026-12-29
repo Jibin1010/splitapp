@@ -5,7 +5,6 @@ import { useRouter } from 'next/navigation'
 import {
   AlertCircle,
   AlertTriangle,
-  Lock,
   MessageCircle,
   RefreshCw,
   Send,
@@ -13,33 +12,78 @@ import {
   Sparkles,
   User,
 } from 'lucide-react'
-import { saveStoredUser } from '@/lib/auth'
+import { AuthUser, getStoredUser, saveStoredUser } from '@/lib/auth'
+import {
+  formatNameFromEmail,
+  isGmailEmail,
+  markTelegramLoginUnlocked,
+  pickBestDisplayName,
+} from '@/lib/auth-validation'
 import { saveActivePersonId } from '@/lib/storage'
+import { identifyAnalyticsUser, trackEvent } from '@/lib/analytics'
 import { PhoneInput } from './PhoneInput'
 import { WhatsAppVerifyButton } from './WhatsAppVerifyButton'
 import { TelegramVerifyButton } from './TelegramVerifyButton'
 import { VerificationStatus } from './VerificationStatus'
 import { VerificationSuccess } from './VerificationSuccess'
+import { warmWaOtpGirlAssets } from './PeekingGirlCharacter'
 import { openTelegramApp, openWhatsAppApp } from './deep-links'
 
 export type VerificationChannel = 'telegram' | 'whatsapp'
 
+const WA_WORKER_BASE = (
+  process.env.NEXT_PUBLIC_WA_WORKER_URL || 'https://wa-automate-api.wa-automate-worker.workers.dev'
+)
+  .trim()
+  .replace(/\/+$/, '')
+
+async function resolveCloudSessionToken(): Promise<string | null> {
+  const existing = getStoredUser()
+  if (existing?.token) return existing.token
+  try {
+    const res = await fetch('/api/cloud-auth/session')
+    const data = await res.json().catch(() => null)
+    if (data?.authenticated && data?.sessionToken) {
+      if (existing) {
+        saveStoredUser({ ...existing, token: data.sessionToken })
+      }
+      return data.sessionToken as string
+    }
+  } catch {
+    // ignore
+  }
+  return null
+}
+
+export interface PhoneVerificationSuccessDetails {
+  phone: string
+  user: AuthUser
+  hasGoogle: boolean
+  hasPhone: boolean
+  hasTelegram?: boolean
+  telegramUsername?: string | null
+}
+
 export interface PhoneVerificationCardProps {
-  onSuccess?: (phone: string) => void
+  onSuccess?: (phone: string, details?: PhoneVerificationSuccessDetails) => void
+  onRequireGoogleFirst?: () => void
   defaultCountryCode?: string
   className?: string
   showNameInput?: boolean
   initialChannel?: VerificationChannel
+  redirectOnSuccess?: boolean
 }
 
 type VerificationStep = 'input' | 'waiting' | 'verified' | 'expired'
 
 export function PhoneVerificationCard({
   onSuccess,
+  onRequireGoogleFirst,
   defaultCountryCode = '91',
   className = '',
   showNameInput = true,
-  initialChannel = 'telegram',
+  initialChannel = 'whatsapp',
+  redirectOnSuccess = true,
 }: PhoneVerificationCardProps) {
   const router = useRouter()
 
@@ -50,24 +94,37 @@ export function PhoneVerificationCard({
   const [userName, setUserName] = React.useState('')
 
   const [challengeId, setChallengeId] = React.useState<string | null>(null)
+  const [claimToken, setClaimToken] = React.useState<string | null>(null)
   const [whatsappUrl, setWhatsappUrl] = React.useState<string | null>(null)
   const [whatsappAppUrl, setWhatsappAppUrl] = React.useState<string | null>(null)
   const [telegramUrl, setTelegramUrl] = React.useState<string | null>(null)
   const [telegramAppUrl, setTelegramAppUrl] = React.useState<string | null>(null)
   const [normalizedE164, setNormalizedE164] = React.useState<string | null>(null)
   const [expiresAt, setExpiresAt] = React.useState<string | null>(null)
+  const [queuePosition, setQueuePosition] = React.useState<number>(1)
+  const [estimatedWaitSeconds, setEstimatedWaitSeconds] = React.useState<number>(8)
 
   const [verificationStatus, setVerificationStatus] = React.useState<string>('pending')
   const [attempts, setAttempts] = React.useState<number>(0)
   const [actualSenderPhone, setActualSenderPhone] = React.useState<string | null>(null)
+  const [verificationAction, setVerificationAction] = React.useState<'ACCOUNT_CREATION' | 'VERIFICATION' | null>(null)
+  const [verificationCount, setVerificationCount] = React.useState<number | null>(null)
+  const [verifiedTimestamp, setVerifiedTimestamp] = React.useState<string | null>(null)
 
   const [loading, setLoading] = React.useState(false)
-  const [isSimulating, setIsSimulating] = React.useState(false)
   const [error, setError] = React.useState<string | null>(null)
+  const [errorCode, setErrorCode] = React.useState<string | null>(null)
+  const [errorTitle, setErrorTitle] = React.useState<string | null>(null)
 
-  // Polling loop for status verification
   React.useEffect(() => {
-    if (step !== 'waiting' || !challengeId) return
+    if (channel === 'whatsapp') {
+      warmWaOtpGirlAssets()
+    }
+  }, [channel])
+
+  // Polling loop for status verification (disabled for WhatsApp OTP — user submits 6-digit code directly)
+  React.useEffect(() => {
+    if (step !== 'waiting' || !challengeId || channel === 'whatsapp') return
 
     let isMounted = true
     const abortController = new AbortController()
@@ -93,41 +150,127 @@ export function PhoneVerificationCard({
           }
 
           if (data.status === 'verified') {
-            setStep('verified')
-
             const verifiedPhone = data.phoneNumber || normalizedE164 || phoneNumber
             const cleanDigits = verifiedPhone.replace(/[^0-9]/g, '')
-            const displayName = userName.trim() || `User ${cleanDigits.slice(-4)}`
+            const existingLocal = getStoredUser()
+            const resolvedEmailHint = data.user?.email || existingLocal?.email || ''
+            const fallbackName =
+              pickBestDisplayName(
+                userName.trim(),
+                existingLocal?.name,
+                formatNameFromEmail(resolvedEmailHint)
+              ) || `User ${cleanDigits.slice(-4)}`
 
-            // Link phone to active cloud identity in Supabase 5NF
-            try {
-              await fetch('/api/cloud-auth/link-phone', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ phone: verifiedPhone }),
-              })
-            } catch {
-              // Non-blocking if running standalone
+            let linkHasGoogle: boolean | undefined
+
+            // Ensure phone is linked if an active session existed without phone binding yet
+            if (!data.user?.phone && existingLocal) {
+              try {
+                const linkRes = await fetch('/api/cloud-auth/link-phone', {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ phone: verifiedPhone, challengeId }),
+                })
+                const linkData = await linkRes.json().catch(() => ({}))
+                if (!linkRes.ok || !linkData?.success) {
+                  setStep('input')
+                  setChallengeId(null)
+                  setErrorCode(linkData?.code || null)
+                  setErrorTitle(null)
+                  setError(
+                    linkData?.error ||
+                      'This phone number is already connected to another Google account. One phone number cannot be connected to two Google accounts.'
+                  )
+                  return
+                }
+                if (typeof linkData.hasGoogle === 'boolean') {
+                  linkHasGoogle = linkData.hasGoogle
+                }
+              } catch {
+                // Non-blocking only on offline/network error
+              }
             }
 
-            const prefix = channel === 'telegram' ? 'tg' : 'wa'
-            const user = {
-              id: `${prefix}-${cleanDigits.slice(-10)}`,
-              name: displayName,
-              email: `${cleanDigits}@phone.splitledger.app`,
-              photo: null,
-              createdAt: new Date().toISOString(),
+            const permanentUserId = data.user?.id || data.userId || data.identityId
+            if (!permanentUserId) {
+              setStep('input')
+              setErrorCode(null)
+              setErrorTitle(null)
+              setError('Verified phone, but server failed to create your cloud session. Please try again.')
+              return
             }
 
-            saveStoredUser(user)
-            saveActivePersonId(user.id)
+            setVerificationAction(data.verificationAction || null)
+            setVerificationCount(
+              typeof data.verificationCount === 'number' ? data.verificationCount : null
+            )
+            setVerifiedTimestamp(data.verifiedTimestamp || null)
+            setStep('verified')
+
+            const hasGoogle = Boolean(
+              linkHasGoogle ?? data.hasGoogle ?? data.user?.hasGoogle ?? existingLocal?.hasGoogle
+            )
+            const resolvedEmail = data.user?.email || existingLocal?.email || ''
+            const hasGmail = Boolean(data.hasGmail ?? data.user?.hasGmail ?? isGmailEmail(resolvedEmail))
+            const hasTelegram = Boolean(
+              data.hasTelegram ?? data.user?.hasTelegram ?? channel === 'telegram'
+            )
+            const telegramUsername =
+              data.user?.telegramUsername ?? data.telegramUsername ?? existingLocal?.telegramUsername ?? null
+
+            const resolvedUser: AuthUser = {
+              id: permanentUserId,
+              name:
+                pickBestDisplayName(
+                  data.user?.name,
+                  existingLocal?.name,
+                  userName.trim(),
+                  formatNameFromEmail(resolvedEmail)
+                ) || fallbackName,
+              phone: data.user?.phone || verifiedPhone,
+              email: resolvedEmail,
+              hasGoogle,
+              hasGmail,
+              hasTelegram,
+              telegramUserId: data.user?.telegramUserId ?? existingLocal?.telegramUserId ?? null,
+              telegramUsername,
+              photo: data.user?.photo ?? existingLocal?.photo ?? null,
+              createdAt: data.user?.createdAt || existingLocal?.createdAt || new Date().toISOString(),
+            }
+
+            markTelegramLoginUnlocked()
+            saveStoredUser(resolvedUser)
+            saveActivePersonId(resolvedUser.id)
 
             setTimeout(() => {
-              onSuccess?.(verifiedPhone)
-              router.push('/split')
+              onSuccess?.(verifiedPhone, {
+                phone: verifiedPhone,
+                user: resolvedUser,
+                hasGoogle,
+                hasPhone: true,
+                hasTelegram,
+                telegramUsername,
+              })
+              if (
+                redirectOnSuccess &&
+                (hasGoogle || hasGmail) &&
+                typeof window !== 'undefined' &&
+                !window.location.pathname.startsWith('/split')
+              ) {
+                router.push('/split')
+              }
             }, 900)
           } else if (data.status === 'expired') {
             setStep('expired')
+          } else if (data.status === 'cancelled') {
+            setStep('input')
+            setChallengeId(null)
+            setErrorCode(data.errorCode || null)
+            setErrorTitle(data.errorTitle || null)
+            setError(
+              data.error ||
+                'Verification was cancelled because this phone number cannot be connected to another Google account.'
+            )
           }
         }
       } catch (err: any) {
@@ -148,7 +291,7 @@ export function PhoneVerificationCard({
       abortController.abort()
       clearInterval(interval)
     }
-  }, [step, challengeId, normalizedE164, phoneNumber, userName, channel, onSuccess, router])
+  }, [step, challengeId, normalizedE164, phoneNumber, userName, channel, onSuccess, redirectOnSuccess, router])
 
   // Strict 1-Minute Expiration Watchdog:
   // If verification doesn't complete within 1 minute (60s), cancel challenge & show expired state
@@ -160,9 +303,17 @@ export function PhoneVerificationCard({
 
     const timeoutTimer = setTimeout(() => {
       if (challengeId) {
-        fetch(`/api/phone-verification/challenges/${challengeId}/cancel`, {
-          method: 'POST',
-        }).catch(() => {})
+        if (effectiveChannel === 'whatsapp') {
+          fetch(`${WA_WORKER_BASE}/api/wa/otp/cancel`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ challengeId, reason: 'expired' }),
+          }).catch(() => {})
+        } else {
+          fetch(`/api/phone-verification/challenges/${challengeId}/cancel`, {
+            method: 'POST',
+          }).catch(() => {})
+        }
       }
       setStep('expired')
     }, remainingMs)
@@ -172,9 +323,17 @@ export function PhoneVerificationCard({
 
   const handleExpired = React.useCallback(() => {
     if (challengeId) {
-      fetch(`/api/phone-verification/challenges/${challengeId}/cancel`, {
-        method: 'POST',
-      }).catch(() => {})
+      if (effectiveChannel === 'whatsapp') {
+        fetch(`${WA_WORKER_BASE}/api/wa/otp/cancel`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ challengeId, reason: 'expired' }),
+        }).catch(() => {})
+      } else {
+        fetch(`/api/phone-verification/challenges/${challengeId}/cancel`, {
+          method: 'POST',
+        }).catch(() => {})
+      }
     }
     setStep('expired')
   }, [challengeId])
@@ -183,22 +342,42 @@ export function PhoneVerificationCard({
   const handleStartVerification = async (e: React.FormEvent) => {
     e.preventDefault()
     setError(null)
+    setErrorCode(null)
+    setErrorTitle(null)
 
     if (!phoneNumber.trim()) {
       setError('Please enter your mobile phone number.')
       return
     }
 
+    trackEvent('otp_start_clicked', {
+      source: 'web',
+      flow: effectiveChannel === 'whatsapp' ? 'whatsapp_otp' : 'telegram_verification',
+      channel: effectiveChannel,
+    })
+
     setLoading(true)
 
     try {
-      const res = await fetch('/api/phone-verification/challenges', {
+      const useCloudflare = effectiveChannel === 'whatsapp'
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' }
+      let endpoint = '/api/phone-verification/challenges'
+      if (useCloudflare) {
+        const sessionToken = await resolveCloudSessionToken()
+        if (sessionToken) {
+          headers['Authorization'] = `Bearer ${sessionToken}`
+        }
+        endpoint = `${WA_WORKER_BASE}/api/wa/otp/start`
+      }
+
+      const res = await fetch(endpoint, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify({
           phone: phoneNumber,
           countryCode,
-          channel,
+          channel: effectiveChannel,
+          displayName: userName.trim() || undefined,
         }),
       })
 
@@ -206,117 +385,138 @@ export function PhoneVerificationCard({
       setLoading(false)
 
       if (!res.ok || !data.success) {
+        setErrorCode(data.code || null)
+        setErrorTitle(data.errorTitle || null)
         setError(data.error || 'Failed to initialize phone verification.')
         return
       }
 
       setChallengeId(data.challengeId)
+      setClaimToken(data.claimToken || null)
       setWhatsappUrl(data.whatsappUrl || null)
       setWhatsappAppUrl(data.whatsappAppUrl || null)
       setTelegramUrl(data.telegramUrl || null)
       setTelegramAppUrl(data.telegramAppUrl || null)
       setNormalizedE164(data.e164)
       setExpiresAt(data.expiresAt)
+      setQueuePosition(typeof data.queuePosition === 'number' ? data.queuePosition : 1)
+      setEstimatedWaitSeconds(typeof data.estimatedWaitSeconds === 'number' ? data.estimatedWaitSeconds : 8)
       setVerificationStatus('pending')
       setAttempts(0)
       setActualSenderPhone(null)
+      setVerificationAction(null)
+      setVerificationCount(null)
+      setVerifiedTimestamp(null)
       setStep('waiting')
-
-      // Automatically launch Telegram directly into Android / iPhone app (or fallback to web)
-      if (channel === 'telegram') {
-        openTelegramApp(data.telegramUrl, data.telegramAppUrl)
-      } else if (channel === 'whatsapp') {
-        openWhatsAppApp(data.whatsappUrl, data.whatsappAppUrl)
-      }
     } catch (err: any) {
       setLoading(false)
       setError(err?.message || 'Network error occurred while connecting.')
     }
   }
 
+  const effectiveChannel: VerificationChannel = channel || 'whatsapp'
+  const whatsappEnabled = false
+
+  const handleOtpSuccess = React.useCallback(
+    (data: any) => {
+      const verifiedPhone = data.phoneNumber || normalizedE164 || phoneNumber
+      const cleanDigits = verifiedPhone.replace(/[^0-9]/g, '')
+      const existingLocal = getStoredUser()
+      const resolvedEmail = data.user?.email || existingLocal?.email || ''
+      const fallbackName =
+        pickBestDisplayName(
+          data.user?.name,
+          existingLocal?.name,
+          userName.trim(),
+          formatNameFromEmail(resolvedEmail)
+        ) || `User ${cleanDigits.slice(-4)}`
+
+      const hasGoogle = Boolean(data.hasGoogle ?? data.user?.hasGoogle ?? existingLocal?.hasGoogle)
+      const hasGmail = Boolean(data.hasGmail ?? data.user?.hasGmail ?? isGmailEmail(resolvedEmail))
+      const permanentUserId = data.user?.id || data.identityId || existingLocal?.id || ''
+
+      const resolvedUser: AuthUser = {
+        id: permanentUserId,
+        name: fallbackName,
+        phone: verifiedPhone,
+        email: resolvedEmail,
+        hasGoogle,
+        hasGmail,
+        hasTelegram: false,
+        photo: data.user?.photo ?? existingLocal?.photo ?? null,
+        token: data.sessionToken || existingLocal?.token || null,
+        createdAt: data.user?.createdAt || existingLocal?.createdAt || new Date().toISOString(),
+      }
+
+      markTelegramLoginUnlocked()
+      saveStoredUser(resolvedUser)
+      if (resolvedUser.id) {
+        saveActivePersonId(resolvedUser.id)
+        identifyAnalyticsUser(resolvedUser.id, {
+          hasGoogle,
+          hasGmail,
+          hasPhone: true,
+        })
+      }
+      setStep('verified')
+
+      setTimeout(() => {
+        onSuccess?.(verifiedPhone, {
+          phone: verifiedPhone,
+          user: resolvedUser,
+          hasGoogle,
+          hasPhone: true,
+        })
+        if (
+          redirectOnSuccess &&
+          (hasGoogle || hasGmail) &&
+          typeof window !== 'undefined' &&
+          !window.location.pathname.startsWith('/split')
+        ) {
+          router.push('/split')
+        }
+      }, 700)
+    },
+    [normalizedE164, phoneNumber, userName, onSuccess, redirectOnSuccess, router]
+  )
+
   // Handle Cancellation
   const handleCancel = async () => {
     if (challengeId) {
-      fetch(`/api/phone-verification/challenges/${challengeId}/cancel`, {
-        method: 'POST',
-      }).catch(() => {})
+      if (effectiveChannel === 'whatsapp') {
+        fetch(`${WA_WORKER_BASE}/api/wa/otp/cancel`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ challengeId, reason: 'user_cancelled' }),
+        }).catch(() => {})
+      } else {
+        fetch(`/api/phone-verification/challenges/${challengeId}/cancel`, {
+          method: 'POST',
+        }).catch(() => {})
+      }
     }
     setStep('input')
     setChallengeId(null)
+    setClaimToken(null)
     setWhatsappUrl(null)
     setWhatsappAppUrl(null)
     setTelegramUrl(null)
     setTelegramAppUrl(null)
     setError(null)
+    setErrorCode(null)
+    setErrorTitle(null)
     setVerificationStatus('pending')
     setAttempts(0)
     setActualSenderPhone(null)
-  }
-
-  // Handle Telegram Dev Simulation
-  const handleSimulateTelegram = async (simulateMismatch = false) => {
-    if (!challengeId) return
-
-    setIsSimulating(true)
-    setError(null)
-    try {
-      const res = await fetch('/api/webhooks/telegram', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          simulate: true,
-          challengeId,
-          actualPhone: simulateMismatch ? '+919999999999' : (normalizedE164 || phoneNumber),
-          simulateMismatch,
-        }),
-      })
-
-      const resData = await res.json()
-      if (!resData.ok && !resData.success) {
-        setError(resData.error || resData.reason || 'Simulation check failed.')
-      }
-    } catch (err: any) {
-      setError(err?.message || 'Simulation network error.')
-    } finally {
-      setIsSimulating(false)
-    }
-  }
-
-  // Handle WhatsApp Dev Simulation
-  const handleSimulateWhatsApp = async () => {
-    if (!challengeId || !whatsappUrl) return
-
-    setIsSimulating(true)
-    setError(null)
-    try {
-      const url = new URL(whatsappUrl)
-      const text = url.searchParams.get('text') || ''
-
-      const res = await fetch('/webhooks/whatsapp', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          from: normalizedE164 || phoneNumber,
-          text,
-          messageId: `sim_${Date.now()}`,
-        }),
-      })
-
-      const resData = await res.json()
-      if (!resData.success) {
-        setError(resData.error || 'WhatsApp simulation failed.')
-      }
-    } catch (err: any) {
-      setError(err?.message || 'WhatsApp simulation network error.')
-    } finally {
-      setIsSimulating(false)
-    }
+    setVerificationAction(null)
+    setVerificationCount(null)
+    setVerifiedTimestamp(null)
   }
 
   return (
     <div className={`w-full ${className}`}>
-      {/* CHANNEL SELECTOR TABS (Telegram vs WhatsApp) */}
-      {step === 'input' && (
+      {/* CHANNEL SELECTOR TABS (shown only when WhatsApp Meta Cloud API is enabled) */}
+      {step === 'input' && whatsappEnabled && (
         <div className="mb-4 flex items-center gap-1.5 rounded-2xl bg-slate-100 p-1 border border-slate-200/80">
           <button
             type="button"
@@ -325,7 +525,7 @@ export function PhoneVerificationCard({
               setError(null)
             }}
             className={`flex-1 flex items-center justify-center gap-1.5 rounded-xl py-2 px-3 text-xs font-bold transition-all cursor-pointer ${
-              channel === 'telegram'
+              effectiveChannel === 'telegram'
                 ? 'bg-[#229ED9] text-white shadow-xs'
                 : 'text-slate-600 hover:text-slate-900'
             }`}
@@ -341,7 +541,7 @@ export function PhoneVerificationCard({
               setError(null)
             }}
             className={`flex-1 flex items-center justify-center gap-1.5 rounded-xl py-2 px-3 text-xs font-bold transition-all cursor-pointer ${
-              channel === 'whatsapp'
+              effectiveChannel === 'whatsapp'
                 ? 'bg-emerald-600 text-white shadow-xs'
                 : 'text-slate-600 hover:text-slate-900'
             }`}
@@ -353,7 +553,7 @@ export function PhoneVerificationCard({
       )}
 
       {/* Explanatory Banner */}
-      {step === 'input' && channel === 'telegram' && (
+      {step === 'input' && effectiveChannel === 'telegram' && (
         <div className="mb-4 rounded-2xl border border-sky-100 bg-sky-50/70 p-3.5 text-xs text-sky-950 space-y-1.5 animate-in fade-in">
           <div className="flex items-center gap-1.5 font-bold text-sky-900">
             <Sparkles className="size-3.5 text-[#229ED9]" />
@@ -366,43 +566,75 @@ export function PhoneVerificationCard({
         </div>
       )}
 
-      {step === 'input' && channel === 'whatsapp' && (
-        <div className="mb-4 rounded-2xl border border-emerald-100 bg-emerald-50/60 p-3.5 text-xs text-emerald-950 space-y-1.5 animate-in fade-in">
-          <div className="flex items-center gap-1.5 font-bold text-emerald-800">
-            <Sparkles className="size-3.5 text-emerald-600" />
-            <span>Zero-Cost • WhatsApp Direct Verification</span>
-          </div>
-          <p className="text-[11px] leading-relaxed text-emerald-800/80">
-            Instead of expensive SMS codes, we generate a cryptographically signed message for you to send to
-            our WhatsApp bot. You are verified instantly upon receipt!
-          </p>
-        </div>
-      )}
-
       {/* Error Alert */}
       {error && (
-        <div
-          className={`mb-4 rounded-xl p-3 text-xs font-medium animate-in fade-in ${
-            error.includes('Settings') || error.includes('attached')
-              ? 'bg-amber-50 border border-amber-300 text-amber-900 space-y-1'
-              : 'flex items-center gap-2 bg-red-50 border border-red-200/80 text-red-700'
-          }`}
-        >
-          {error.includes('Settings') || error.includes('attached') ? (
-            <>
-              <div className="flex items-center gap-1.5 font-bold text-amber-800">
-                <ShieldAlert className="size-4 shrink-0 text-amber-600" />
-                <span>Account Protection: Phone Number Locked</span>
+        errorCode === 'TELEGRAM_NOT_LINKED' ? (
+          <div
+            role="alert"
+            className="mb-4 rounded-2xl border border-amber-300 bg-amber-50/95 p-4 text-xs text-amber-950 space-y-2.5 animate-in fade-in"
+          >
+            <div className="flex items-start gap-2.5">
+              <ShieldAlert className="size-4 shrink-0 text-amber-600 mt-0.5" />
+              <div className="space-y-1.5">
+                <h4 className="text-xs font-extrabold text-amber-950">
+                  {errorTitle || 'Sign up with Google or Gmail first'}
+                </h4>
+                <p className="text-[11px] leading-relaxed text-amber-900">
+                  {error ||
+                    "This Telegram account isn't linked to any SplitLedger profile yet. First sign up (or sign in) with Google or Gmail, verify Telegram inside your account, and then sign in anytime with Telegram."}
+                </p>
+                <ol className="list-decimal list-inside space-y-0.5 text-[11px] font-medium text-amber-900/90 pt-0.5">
+                  <li>Sign up or sign in with Google or Gmail</li>
+                  <li>Verify Telegram once inside SplitLedger</li>
+                  <li>Unlock 1-Tap Telegram login for every future visit</li>
+                </ol>
               </div>
-              <p className="text-[11px] leading-relaxed text-amber-800/90">{error}</p>
-            </>
-          ) : (
-            <>
-              <AlertCircle className="size-4 shrink-0 text-red-600" />
-              <span>{error}</span>
-            </>
-          )}
-        </div>
+            </div>
+            {onRequireGoogleFirst && (
+              <button
+                type="button"
+                onClick={onRequireGoogleFirst}
+                className="w-full flex items-center justify-center gap-1.5 rounded-xl bg-slate-950 py-2.5 px-3 text-xs font-bold text-white hover:bg-black transition-colors cursor-pointer"
+              >
+                <span>Sign up with Google or Gmail First</span>
+              </button>
+            )}
+          </div>
+        ) : (
+          <div
+            role="alert"
+            className={`mb-4 rounded-xl p-3 text-xs font-medium animate-in fade-in ${
+              error.includes('Settings') ||
+              error.includes('attached') ||
+              error.includes('Google account') ||
+              error.includes('two Google') ||
+              error.includes('two users') ||
+              error.includes('already linked')
+                ? 'bg-amber-50 border border-amber-300 text-amber-900 space-y-1'
+                : 'flex items-center gap-2 bg-red-50 border border-red-200/80 text-red-700'
+            }`}
+          >
+            {error.includes('Settings') ||
+            error.includes('attached') ||
+            error.includes('Google account') ||
+            error.includes('two Google') ||
+            error.includes('two users') ||
+            error.includes('already linked') ? (
+              <>
+                <div className="flex items-center gap-1.5 font-bold text-amber-800">
+                  <ShieldAlert className="size-4 shrink-0 text-amber-600" />
+                  <span>Account Protection: Phone Number Locked</span>
+                </div>
+                <p className="text-[11px] leading-relaxed text-amber-800/90">{error}</p>
+              </>
+            ) : (
+              <>
+                <AlertCircle className="size-4 shrink-0 text-red-600" />
+                <span>{error}</span>
+              </>
+            )}
+          </div>
+        )
       )}
 
       {/* STEP 1: INPUT FORM */}
@@ -432,9 +664,10 @@ export function PhoneVerificationCard({
             countryCode={countryCode}
             onCountryCodeChange={setCountryCode}
             disabled={loading}
+            channel={effectiveChannel}
           />
 
-          {channel === 'telegram' ? (
+          {effectiveChannel === 'telegram' ? (
             <TelegramVerifyButton
               loading={loading}
               disabled={!phoneNumber.trim()}
@@ -446,31 +679,32 @@ export function PhoneVerificationCard({
               loading={loading}
               disabled={!phoneNumber.trim()}
               label="Verify with WhatsApp"
-              subtext="Sends a 1-tap verification text"
+              subtext="Sends a 6-digit code to your WhatsApp"
             />
           )}
         </form>
       )}
 
-      {/* STEP 2: WAITING / POLLING */}
+      {/* STEP 2: WAITING / POLLING / OTP */}
       {step === 'waiting' && challengeId && (
         <VerificationStatus
           challengeId={challengeId}
-          channel={channel}
+          channel={effectiveChannel}
           phoneNumber={normalizedE164 || phoneNumber}
           telegramUrl={telegramUrl}
           telegramAppUrl={telegramAppUrl}
           whatsappUrl={whatsappUrl}
           whatsappAppUrl={whatsappAppUrl}
+          claimToken={claimToken}
           expiresAt={expiresAt || undefined}
+          queuePosition={queuePosition}
+          estimatedWaitSeconds={estimatedWaitSeconds}
           status={verificationStatus}
           attempts={attempts}
           actualSenderPhone={actualSenderPhone}
           onCancel={handleCancel}
           onExpired={handleExpired}
-          onSimulateTelegram={handleSimulateTelegram}
-          onSimulateWhatsApp={handleSimulateWhatsApp}
-          isSimulating={isSimulating}
+          onOtpVerified={handleOtpSuccess}
         />
       )}
 
@@ -497,7 +731,13 @@ export function PhoneVerificationCard({
 
       {/* STEP 4: VERIFIED */}
       {step === 'verified' && (
-        <VerificationSuccess phoneNumber={normalizedE164 || phoneNumber} />
+        <VerificationSuccess
+          phoneNumber={normalizedE164 || phoneNumber}
+          channel={effectiveChannel}
+          verificationAction={verificationAction}
+          verificationCount={verificationCount}
+          verifiedTimestamp={verifiedTimestamp}
+        />
       )}
     </div>
   )

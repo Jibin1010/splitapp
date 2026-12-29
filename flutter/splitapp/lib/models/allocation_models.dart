@@ -63,12 +63,16 @@ class Person {
   final String name;
   final int paidAmount; // in paise
   final String? photo;
+  final String? phone;
+  final bool isPhoneVerified;
 
   const Person({
     required this.id,
     required this.name,
     this.paidAmount = 0,
     this.photo,
+    this.phone,
+    this.isPhoneVerified = false,
   });
 
   Person copyWith({
@@ -76,12 +80,16 @@ class Person {
     String? name,
     int? paidAmount,
     String? photo,
+    String? phone,
+    bool? isPhoneVerified,
   }) {
     return Person(
       id: id ?? this.id,
       name: name ?? this.name,
       paidAmount: paidAmount ?? this.paidAmount,
       photo: photo ?? this.photo,
+      phone: phone ?? this.phone,
+      isPhoneVerified: isPhoneVerified ?? this.isPhoneVerified,
     );
   }
 
@@ -90,6 +98,8 @@ class Person {
     'name': name,
     'paidAmount': paidAmount,
     if (photo != null) 'photo': photo,
+    if (phone != null) 'phone': phone,
+    'isPhoneVerified': isPhoneVerified,
   };
 
   factory Person.fromJson(Map<String, dynamic> json) {
@@ -98,6 +108,8 @@ class Person {
       name: json['name'] as String? ?? '',
       paidAmount: (json['paidAmount'] as num?)?.toInt() ?? 0,
       photo: json['photo'] as String?,
+      phone: json['phone'] as String?,
+      isPhoneVerified: json['isPhoneVerified'] as bool? ?? false,
     );
   }
 
@@ -109,13 +121,15 @@ class Person {
           id == other.id &&
           name == other.name &&
           paidAmount == other.paidAmount &&
-          photo == other.photo;
+          photo == other.photo &&
+          phone == other.phone &&
+          isPhoneVerified == other.isPhoneVerified;
 
   @override
-  int get hashCode => Object.hash(id, name, paidAmount, photo);
+  int get hashCode => Object.hash(id, name, paidAmount, photo, phone, isPhoneVerified);
 
   @override
-  String toString() => 'Person($id, $name, paid: $paidAmount)';
+  String toString() => 'Person($id, $name, paid: $paidAmount, verified: $isPhoneVerified)';
 }
 
 class Allocation {

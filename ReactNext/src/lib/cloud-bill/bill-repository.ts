@@ -17,6 +17,7 @@ import {
   encryptBillForStorage,
   decryptBillFromStorage,
 } from '@/lib/crypto/pii-crypto'
+import { deleteBillVaultFromDriveAndDb } from '@/lib/vault/vault-service'
 
 // In-memory fast cache mapped by identity_id -> active Bill
 const memoryUserBills = new Map<string, Bill>()
@@ -24,6 +25,8 @@ const memoryUserBills = new Map<string, Bill>()
 const billOwnership = new Map<string, string>()
 // Map of bill_id -> Set of allowed identity_ids / participant names
 const billMembers = new Map<string, Set<string>>()
+// Set of deleted bill IDs (raw + normalized UUID) to prevent stale client resurrection
+const deletedBillIds = new Set<string>()
 
 const isTestEnv = process.env.NODE_ENV === 'test' && !process.env.TEST_WITH_LIVE_DB
 
@@ -324,6 +327,10 @@ export async function getActiveBillForUser(
   return newBill
 }
 
+function isBillDeleted(billId: string): boolean {
+  return deletedBillIds.has(billId) || deletedBillIds.has(toDbUuid(billId))
+}
+
 /**
  * Saves/syncs an active bill for an authenticated user.
  * Strictly verifies ownership/membership so User A cannot overwrite User B's bills!
@@ -331,8 +338,18 @@ export async function getActiveBillForUser(
 export async function saveActiveBillForUser(
   identityId: string,
   bill: Bill
-): Promise<{ success: boolean; bill: Bill; result?: any; error?: string; status?: number }> {
+): Promise<{ success: boolean; bill: Bill; result?: any; error?: string; status?: number; deleted?: boolean }> {
   await ensureBillsTableSchema()
+
+  if (isBillDeleted(bill.id)) {
+    return {
+      success: false,
+      bill,
+      error: 'This bill has been deleted for the group.',
+      status: 410,
+      deleted: true,
+    }
+  }
 
   // 1. Multi-Tenant Authorization Check
   // Check memory ownership & membership
@@ -605,6 +622,7 @@ export async function getUserBills(
         for (const row of matchedRows) {
           if (!row.data || !Array.isArray(row.data.people)) continue
           const dbBill = decryptBillFromStorage(row.data as Bill)
+          if (isBillDeleted(dbBill.id)) continue
 
           // Check if mock dummy bill
           const isMock = dbBill.people.every((p) =>
@@ -664,7 +682,7 @@ export async function getUserBills(
 
   // 2. Also check memoryUserBills
   for (const [_, bill] of memoryUserBills.entries()) {
-    if (!bill || !Array.isArray(bill.people) || summariesMap.has(bill.id)) continue
+    if (!bill || !Array.isArray(bill.people) || summariesMap.has(bill.id) || isBillDeleted(bill.id)) continue
     const isMember = bill.people.some((p) => {
       if (p.id === identityId || p.id === `person-${identityId}`) return true
       if (cleanName && p.name.trim().toLowerCase() === cleanName) return true
@@ -721,6 +739,7 @@ export async function getBillByIdForUser(
   profile?: { name?: string; avatarUrl?: string | null }
 ): Promise<Bill | null> {
   await ensureBillsTableSchema()
+  if (isBillDeleted(billId)) return null
   const cleanName = profile?.name?.trim().toLowerCase()
 
   // 1. Check memory bills
@@ -804,10 +823,199 @@ export async function getBillByIdForUser(
 }
 
 /**
+ * Permanently deletes a bill and all associated details (items, shares,
+ * adjustments, settlements, vault keys, and encrypted Drive receipt images)
+ * across every user in the group.
+ */
+export async function deleteBillForUser(
+  identityId: string,
+  billId: string,
+  profile?: { name?: string; avatarUrl?: string | null },
+  options?: { googleAccessToken?: string }
+): Promise<
+  | { success: true; deletedBillId: string; deletedDriveFileIds: string[]; deletedFolderIds: string[] }
+  | { success: false; error: string; status: number }
+> {
+  await ensureBillsTableSchema()
+  const cleanBillId = toDbUuid(billId)
+  const cleanName = profile?.name?.trim().toLowerCase()
+
+  const extraDriveFileIds: string[] = []
+  const extraDriveFolderIds: string[] = []
+
+  let foundInMemory = false
+  let authorizedInMemory = false
+  let memTargetBill: Bill | null = null
+
+  for (const [_, bill] of memoryUserBills.entries()) {
+    if (bill && (bill.id === billId || toDbUuid(bill.id) === cleanBillId)) {
+      foundInMemory = true
+      memTargetBill = bill
+      const isOwner = billOwnership.get(bill.id) === identityId
+      const members = billMembers.get(bill.id)
+      const isMember =
+        (members && (members.has(identityId) || members.has(toDbUuid(identityId)) || (cleanName ? members.has(cleanName) : false))) ||
+        bill.people.some(
+          (p) =>
+            p.id === identityId ||
+            p.id === `person-${identityId}` ||
+            (cleanName && p.name.trim().toLowerCase() === cleanName)
+        )
+      if (isOwner || isMember) {
+        authorizedInMemory = true
+      }
+      if (bill.vaultFile?.fileId) extraDriveFileIds.push(bill.vaultFile.fileId)
+      if (bill.vaultFile?.folderId) extraDriveFolderIds.push(bill.vaultFile.folderId)
+      break
+    }
+  }
+
+  let foundInDb = false
+  let authorizedInDb = false
+
+  if (!isTestEnv) {
+    try {
+      const client = await pool.connect()
+      try {
+        const res = await client.query(
+          `SELECT id, owner_identity_id, data FROM public.bills WHERE id = $1 LIMIT 1;`,
+          [cleanBillId]
+        )
+
+        if (res.rows.length > 0) {
+          foundInDb = true
+          const row = res.rows[0]
+          if (row.owner_identity_id === identityId) {
+            authorizedInDb = true
+          }
+
+          if (row.data && typeof row.data === 'object') {
+            const dbBill = decryptBillFromStorage(row.data as Bill)
+            if (dbBill.vaultFile?.fileId) extraDriveFileIds.push(dbBill.vaultFile.fileId)
+            if (dbBill.vaultFile?.folderId) extraDriveFolderIds.push(dbBill.vaultFile.folderId)
+
+            if (!authorizedInDb && Array.isArray(dbBill.people)) {
+              let userPhone: string | null = null
+              try {
+                const phRes = await client.query(
+                  `SELECT e164_phone FROM public.phone_whatsapp_identities WHERE identity_id = $1 LIMIT 1;`,
+                  [identityId]
+                )
+                if (phRes.rows.length > 0 && phRes.rows[0].e164_phone) {
+                  userPhone = decryptPII(phRes.rows[0].e164_phone).replace(/[^0-9]/g, '').slice(-10)
+                }
+              } catch {}
+
+              authorizedInDb = dbBill.people.some((p) => {
+                if (p.id === identityId || p.id === `person-${identityId}`) return true
+                if (cleanName && p.name.trim().toLowerCase() === cleanName) return true
+                if (userPhone && p.phone && p.phone.replace(/[^0-9]/g, '').slice(-10) === userPhone) return true
+                return false
+              })
+            }
+          }
+
+          if (!authorizedInDb) {
+            const memberCheck = await client.query(
+              `SELECT 1 FROM public.bill_people WHERE bill_id = $1 AND identity_id = $2 LIMIT 1;`,
+              [cleanBillId, identityId]
+            )
+            if (memberCheck.rows.length > 0) {
+              authorizedInDb = true
+            }
+          }
+        }
+      } finally {
+        client.release()
+      }
+    } catch (err) {
+      console.warn('DB check warning in deleteBillForUser:', err)
+    }
+  }
+
+  if (!foundInMemory && !foundInDb) {
+    return { success: false, error: 'Bill not found.', status: 404 }
+  }
+
+  if (!authorizedInMemory && !authorizedInDb) {
+    return {
+      success: false,
+      error: 'Forbidden: You do not have permission to delete this group bill.',
+      status: 403,
+    }
+  }
+
+  // Mark deleted so stale group tabs cannot resurrect it on autosave
+  deletedBillIds.add(billId)
+  deletedBillIds.add(cleanBillId)
+  if (memTargetBill?.id) deletedBillIds.add(memTargetBill.id)
+
+  // Purge from ALL group members' in-memory caches
+  for (const [userKey, cachedBill] of Array.from(memoryUserBills.entries())) {
+    if (cachedBill && (cachedBill.id === billId || toDbUuid(cachedBill.id) === cleanBillId)) {
+      memoryUserBills.delete(userKey)
+    }
+  }
+  for (const bId of Array.from(billOwnership.keys())) {
+    if (bId === billId || toDbUuid(bId) === cleanBillId) billOwnership.delete(bId)
+  }
+  for (const bId of Array.from(billMembers.keys())) {
+    if (bId === billId || toDbUuid(bId) === cleanBillId) billMembers.delete(bId)
+  }
+
+  // Delete encrypted receipt files from Google Drive & vault DB tables
+  const vaultCleanup = await deleteBillVaultFromDriveAndDb({
+    billId,
+    googleAccessToken: options?.googleAccessToken,
+    extraDriveFileIds,
+    extraDriveFolderIds,
+  })
+
+  // Delete all relational bill records from PostgreSQL
+  if (!isTestEnv) {
+    try {
+      const client = await pool.connect()
+      try {
+        await client.query('BEGIN')
+        await client.query(`DELETE FROM public.bill_vault_files WHERE bill_id = $1;`, [cleanBillId]).catch(() => {})
+        await client.query(`DELETE FROM public.bill_vault_keys WHERE bill_id = $1;`, [cleanBillId]).catch(() => {})
+        await client.query(`DELETE FROM public.bill_settlements WHERE bill_id = $1;`, [cleanBillId]).catch(() => {})
+        await client.query(`DELETE FROM public.bill_adjustments WHERE bill_id = $1;`, [cleanBillId]).catch(() => {})
+        await client
+          .query(
+            `DELETE FROM public.bill_item_shares WHERE item_id IN (SELECT id FROM public.bill_items WHERE bill_id = $1);`,
+            [cleanBillId]
+          )
+          .catch(() => {})
+        await client.query(`DELETE FROM public.bill_items WHERE bill_id = $1;`, [cleanBillId]).catch(() => {})
+        await client.query(`DELETE FROM public.bill_people WHERE bill_id = $1;`, [cleanBillId]).catch(() => {})
+        await client.query(`DELETE FROM public.bills WHERE id = $1;`, [cleanBillId])
+        await client.query('COMMIT')
+      } catch (err) {
+        await client.query('ROLLBACK').catch(() => {})
+        throw err
+      } finally {
+        client.release()
+      }
+    } catch (err) {
+      console.warn('DB delete warning in deleteBillForUser:', err)
+    }
+  }
+
+  return {
+    success: true,
+    deletedBillId: billId,
+    deletedDriveFileIds: vaultCleanup.deletedDriveFileIds,
+    deletedFolderIds: vaultCleanup.deletedFolderIds,
+  }
+}
+
+/**
  * Clears memory cache (for testing)
  */
 export function clearBillRepositoryMemory(): void {
   memoryUserBills.clear()
   billOwnership.clear()
   billMembers.clear()
+  deletedBillIds.clear()
 }

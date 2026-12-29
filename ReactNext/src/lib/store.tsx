@@ -15,16 +15,19 @@ import {
   loadActivePersonId,
   loadDraft,
   loadSettings,
+  removeStoredBill,
   saveActivePersonId,
   saveDraft as persistDraft,
   saveSettings,
 } from '@/lib/storage'
-import { getStoredUser } from '@/lib/auth'
+import { getStoredUser, handleSessionExpired } from '@/lib/auth'
+import { formatNameFromEmail, pickBestDisplayName } from '@/lib/auth-validation'
 import { calculateBillViaApi } from '@/lib/api-client'
 import { createEmptyBill, createCleanBill, createSampleBill } from '@/lib/seed'
 import { isCurrencyCode } from '@/lib/validation'
 import type { StoreAction, StoreContextValue, StoreState } from './store/store-types'
 import { reducer } from './store/store-reducer'
+import { trackEvent } from '@/lib/analytics'
 
 export type { StoreAction, StoreContextValue, StoreState } from './store/store-types'
 
@@ -46,7 +49,7 @@ function isBillLike(value: unknown): value is Bill {
 const StoreContext = React.createContext<StoreContextValue | null>(null)
 
 export function BillStoreProvider({ children }: { children: React.ReactNode }) {
-  const [state, dispatch] = React.useReducer(reducer, {
+  const [state, rawDispatch] = React.useReducer(reducer, {
     bill: createEmptyBill(DEFAULT_CURRENCY),
     result: null,
     calculating: false,
@@ -56,6 +59,30 @@ export function BillStoreProvider({ children }: { children: React.ReactNode }) {
     hydrated: false,
     activePersonId: null,
   })
+  const dispatch = React.useCallback((action: StoreAction) => {
+    rawDispatch(action)
+    switch (action.type) {
+      case 'NEW_BILL':
+        trackEvent('group_created', { source: 'web' })
+        break
+      case 'ADD_PERSON':
+        trackEvent('member_invited', { source: 'web' })
+        break
+      case 'ADD_ITEM':
+        trackEvent('expense_created', { source: 'web' })
+        break
+      case 'UPDATE_ITEM':
+        trackEvent('expense_updated', { source: 'web' })
+        break
+      case 'CALCULATE_START':
+        trackEvent('settlement_started', { source: 'web' })
+        break
+      case 'CALCULATE_SUCCESS':
+      case 'PAY_REMAINING':
+        trackEvent('settlement_completed', { source: 'web' })
+        break
+    }
+  }, [])
   const [draftSavedAt, setDraftSavedAt] = React.useState<string | null>(null)
   const hydratedRef = React.useRef(false)
 
@@ -76,7 +103,12 @@ export function BillStoreProvider({ children }: { children: React.ReactNode }) {
           if (authUser.id) headers['x-identity-id'] = authUser.id
 
           const res = await fetch('/api/cloud-bill', { headers })
-          if (res.ok) {
+          if (res.status === 401) {
+            const errData = await res.json().catch(() => ({}))
+            if (errData?.sessionExpired || errData?.code === 'SESSION_EXPIRED' || authUser) {
+              handleSessionExpired()
+            }
+          } else if (res.ok) {
             const data = await res.json()
             if (data.ok && data.bill && Array.isArray(data.bill.people) && data.bill.people.length > 0) {
               persistDraft(data.bill)
@@ -113,9 +145,11 @@ export function BillStoreProvider({ children }: { children: React.ReactNode }) {
         dispatch({ type: 'HYDRATE', bill: draft, activePersonId: matchedPersonId })
       } else {
         const settings = loadSettings(DEFAULT_CURRENCY)
+        const ownerName =
+          pickBestDisplayName(authUser?.name, formatNameFromEmail(authUser?.email)) || 'You'
         const cleanBill = createCleanBill(
           settings.currency || DEFAULT_CURRENCY,
-          authUser?.name || 'You',
+          ownerName,
           authUser?.photo
         )
         dispatch({
@@ -129,9 +163,10 @@ export function BillStoreProvider({ children }: { children: React.ReactNode }) {
     initializeStore()
   }, [])
 
-  // URL Query Sync: Allows deep-linking or viewing as a specific user via ?user=Name
+  // URL Query Sync: Allows deep-linking in guest/demo mode only; locked to authenticated user when logged in
   React.useEffect(() => {
     if (typeof window === 'undefined') return
+    if (getStoredUser()) return
     try {
       const params = new URLSearchParams(window.location.search)
       const userQuery = params.get('user') || params.get('person')
@@ -168,8 +203,20 @@ export function BillStoreProvider({ children }: { children: React.ReactNode }) {
           headers,
           body: JSON.stringify({ bill: state.bill }),
         })
-          .then((res) => res.json())
-          .then((data) => {
+          .then(async (res) => {
+            const data = await res.json().catch(() => ({}))
+            if (res.status === 401 && (data?.sessionExpired || data?.code === 'SESSION_EXPIRED' || authUser)) {
+              handleSessionExpired()
+              return
+            }
+            if (res.status === 410 || data?.deleted) {
+              removeStoredBill(state.bill.id)
+              const ownerName =
+                pickBestDisplayName(authUser.name, formatNameFromEmail(authUser.email)) || 'You'
+              const clean = createCleanBill(state.bill.currency, ownerName, authUser.photo)
+              dispatch({ type: 'HYDRATE', bill: clean, activePersonId: clean.people[0]?.id || null })
+              return
+            }
             if (data.ok && data.result) {
               dispatch({
                 type: 'CALCULATE_SUCCESS',
@@ -217,9 +264,12 @@ export function BillStoreProvider({ children }: { children: React.ReactNode }) {
 
   const startNewBill = React.useCallback(() => {
     const authUser = getStoredUser()
-    const clean = createCleanBill(stateRef.current.bill.currency, authUser?.name || 'You', authUser?.photo)
+    const ownerName =
+      pickBestDisplayName(authUser?.name, formatNameFromEmail(authUser?.email)) || 'You'
+    const clean = createCleanBill(stateRef.current.bill.currency, ownerName, authUser?.photo)
     dispatch({ type: 'HYDRATE', bill: clean, activePersonId: clean.people[0]?.id || null })
-  }, [])
+    trackEvent('group_created', { source: 'web' })
+  }, [dispatch])
 
   const load50DummyPeople = React.useCallback(() => {
     // Deprecated: Prevent loading dummy mock people into real bills
@@ -236,13 +286,16 @@ export function BillStoreProvider({ children }: { children: React.ReactNode }) {
   const resetAllData = React.useCallback(() => {
     clearAllData()
     const authUser = getStoredUser()
-    const clean = createCleanBill(DEFAULT_CURRENCY, authUser?.name || 'You', authUser?.photo)
+    const ownerName =
+      pickBestDisplayName(authUser?.name, formatNameFromEmail(authUser?.email)) || 'You'
+    const clean = createCleanBill(DEFAULT_CURRENCY, ownerName, authUser?.photo)
     dispatch({ type: 'HYDRATE', bill: clean, activePersonId: clean.people[0]?.id || null })
     setDraftSavedAt(null)
 
     if (authUser) {
       fetch('/api/cloud-bill', { method: 'DELETE' }).catch(() => {})
     }
+    trackEvent('group_deleted', { source: 'web' })
   }, [])
 
   const setCurrency = React.useCallback((currency: CurrencyCode) => {

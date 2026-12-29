@@ -4,8 +4,12 @@ import {
   linkPhoneIdentity,
   unlinkPhoneIdentity,
   getUnifiedIdentity,
+  getAuthUserProfile,
+  upsertTelegramAuthUser,
+  verifyCompletedPhoneChallengeForLink,
 } from '@/lib/supabase/db'
 import { VerificationRepository } from '@/lib/phone-verification/repository'
+import { isGmailEmail, isPlaceholderDisplayName } from '@/lib/auth-validation'
 
 function extractToken(request: Request): string | null {
   const authHeader = request.headers.get('authorization')
@@ -42,6 +46,7 @@ export async function POST(request: Request) {
 
     const body = await request.json().catch(() => ({}))
     const phone = typeof body?.phone === 'string' ? body.phone.trim() : ''
+    const challengeId = typeof body?.challengeId === 'string' ? body.challengeId.trim() : ''
 
     if (!phone) {
       return NextResponse.json(
@@ -50,29 +55,116 @@ export async function POST(request: Request) {
       )
     }
 
+    if (!challengeId) {
+      return NextResponse.json(
+        { success: false, error: 'Verified Telegram challengeId is required to link a phone number.' },
+        { status: 403 }
+      )
+    }
+
+    const proof = await verifyCompletedPhoneChallengeForLink({
+      challengeId,
+      phone,
+      identityId: session.identityId,
+    })
+
+    if (!proof.valid) {
+      return NextResponse.json(
+        { success: false, error: proof.reason || 'Phone verification proof is invalid.' },
+        { status: 403 }
+      )
+    }
+
     const linked = await linkPhoneIdentity({
       phone,
       targetIdentityId: session.identityId,
+      telegramUserId: proof.telegramUserId,
+      telegramUsername: proof.telegramUsername,
     })
+
+    // Upsert into Supabase native auth.users & public.profiles
+    try {
+      await upsertTelegramAuthUser({
+        phone,
+        name: isPlaceholderDisplayName(session.displayName, session.email)
+          ? undefined
+          : session.displayName,
+        telegramUserId: proof.telegramUserId,
+        telegramUsername: proof.telegramUsername,
+        currentUserId: session.identityId,
+      })
+    } catch (e: any) {
+      const msg = e?.message || ''
+      if (
+        msg.includes('PHONE_ALREADY_CONNECTED_TO_GOOGLE') ||
+        msg.includes('ACCOUNT_ALREADY_HAS_PHONE') ||
+        msg.includes('TELEGRAM_ALREADY_LINKED') ||
+        msg.includes('ACCOUNT_ALREADY_HAS_TELEGRAM') ||
+        msg.includes('TELEGRAM_ACCOUNT_MISMATCH') ||
+        msg.includes('TELEGRAM_IDENTITY_CONFLICT') ||
+        msg.includes('two Google accounts') ||
+        msg.includes('two users')
+      ) {
+        throw e
+      }
+      console.warn('Native auth.users link phone warning:', e)
+    }
 
     // Also update in-memory repository
-    await VerificationRepository.attachPhone(phone, session.identityId, {
-      email: session.email || '',
-      provider: session.email ? 'google' : 'email',
-    })
+    await VerificationRepository.attachPhone(
+      phone,
+      session.identityId,
+      {
+        email: session.email || '',
+        provider: session.email ? 'google' : 'email',
+      },
+      proof.telegramUserId
+    )
 
-    const unified = await getUnifiedIdentity(session.identityId)
+    const [unified, authProf] = await Promise.all([
+      getUnifiedIdentity(session.identityId),
+      getAuthUserProfile(session.identityId).catch(() => null),
+    ])
+
+    const hasGoogle = Boolean(unified?.google?.email || authProf?.hasGoogle)
+    const hasGmail = isGmailEmail(
+      unified?.google?.email || unified?.credentials?.email || authProf?.email || session.email
+    )
+    const hasTelegram = Boolean(
+      unified?.telegram?.telegramUserId || authProf?.hasTelegram || proof.telegramUserId
+    )
 
     return NextResponse.json({
       success: true,
       linked,
+      hasGoogle,
+      hasGmail,
+      hasPhone: true,
+      hasTelegram,
       unified,
     })
   } catch (error: any) {
     const msg = error?.message || 'Failed to link phone'
-    const isConflict = msg.includes('already attached') || msg.includes('already has phone')
+    const conflictCodes = [
+      'PHONE_ALREADY_CONNECTED_TO_GOOGLE',
+      'ACCOUNT_ALREADY_HAS_PHONE',
+      'TELEGRAM_ALREADY_LINKED',
+      'ACCOUNT_ALREADY_HAS_TELEGRAM',
+      'TELEGRAM_ACCOUNT_MISMATCH',
+      'TELEGRAM_PHONE_MISMATCH',
+      'TELEGRAM_IDENTITY_CONFLICT',
+    ]
+    const code = conflictCodes.find((c) => msg.includes(c))
+    const isConflict =
+      Boolean(code) ||
+      msg.includes('already attached') ||
+      msg.includes('already has phone') ||
+      msg.includes('already connected') ||
+      msg.includes('already linked') ||
+      msg.includes('two Google accounts') ||
+      msg.includes('two users')
     return NextResponse.json(
-      { success: false, error: msg },
+      { success: false, ...(code ? { code } : {}), error: msg },
       { status: isConflict ? 409 : 500 }
     )
   }

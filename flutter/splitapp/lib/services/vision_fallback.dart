@@ -1,55 +1,46 @@
 import '../models/vision_types.dart';
 
-const String visionSystemPrompt = '''You are a precision OCR engine and receipt parsing specialist.
-Analyze this receipt/bill image with absolute accuracy.
+const String visionSystemPrompt = '''You are a strict receipt OCR and extraction engine. Read ONLY what is clearly printed in the image.
 
-You MUST provide your response in two explicit parts:
+ACCURACY RULES:
+- NEVER invent, guess, or copy example items or numbers. If the image is not a receipt or text is unreadable, return "items": [] and write what you see in raw_text.
+- Keep every printed item/dish name verbatim (do not rewrite or translate).
+- Do NOT include Subtotal, CGST, SGST, GST, Service Charge, Discount, Round-off, or Grand Total inside "items". Put them in root fields only.
+- For every item: quantity * unit_price MUST equal total. If only the line total is shown, set quantity to 1 and unit_price equal to total.
+- If a field (date, invoice_number, subtotal, cgst, sgst, tax, grand_total) is not printed, use null (never guess or fabricate).
+- Check that sum(item totals) + taxes (minus discounts) matches grand_total when visible.
 
-PART 1: EXACT TRANSCRIBED TEXT (RAW OCR FIRST)
-Transcribe EVERY line of text visible on this receipt from top to bottom exactly as printed.
-Include store/restaurant name, address, phone number, GSTIN, dates, token numbers, table headers, item lines, quantities, unit prices, amounts, taxes, and totals verbatim with no omissions.
-Enclose the exact text inside:
+OUTPUT TWO BLOCKS ONLY:
+
+1. Exact verbatim text top-to-bottom:
 ```raw_text
-[Exact verbatim transcription here]
+[printed text exactly as shown]
 ```
 
-PART 2: STRUCTURED PRODUCTS & TOTALS (STRICT JSON)
-Extract all purchased items/products into a strict JSON object.
-CRITICAL RULES FOR PRODUCTS:
-- "name": Clean item or dish name (e.g. "Chicken Biriyani", "Meals").
-- "quantity": Number of units purchased (integer >= 1, e.g. 3, 1).
-- "unit_price": Price per single unit in currency units (e.g. 180.00).
-- "total": Line total for this item in currency units (e.g. 540.00).
-- MATHEMATICAL INVARIANT: quantity * unit_price MUST EQUAL total (e.g. 3 * 180 = 540). NEVER confuse unit price with quantity!
-- DO NOT list subtotal, CGST, SGST, GST, or Grand Total as products. Put them in the root fields.
-
-Enclose the JSON inside:
+2. Strict JSON object:
 ```json
 {
-  "vendor": "Restaurant or store name",
-  "date": "Date if shown",
-  "invoice_number": "Bill or token number",
+  "vendor": "store name or null",
+  "date": "printed date or null",
+  "invoice_number": "bill/invoice/token no or null",
   "items": [
     {
-      "name": "Exact Item Name",
-      "quantity": 3,
-      "unit_price": 180.00,
-      "total": 540.00
+      "name": "Printed Item Name",
+      "quantity": 1,
+      "unit_price": 0.00,
+      "total": 0.00
     }
   ],
-  "subtotal": 660.00,
-  "cgst": 16.50,
-  "sgst": 16.50,
-  "tax": 33.00,
-  "grand_total": 693.00
+  "subtotal": null,
+  "cgst": null,
+  "sgst": null,
+  "tax": null,
+  "grand_total": null
 }
 ```
 ''';
 
-VisionApiResponse getSmartFallbackAnalysis({
-  String? preferredModel,
-}) {
-  const rawText = '''
+const demoReceiptText = '''
 THE DAILY GRIND RESTAURANT & CAFE
 104 West 4th St, New York, NY 10012
 GSTIN: 32AABCU9603R1ZM
@@ -70,6 +61,11 @@ GRAND TOTAL:                      693.00
 ----------------------------------------
 Thank you for dining with us!
 ''';
+
+VisionApiResponse getSmartFallbackAnalysis({
+  String? preferredModel,
+}) {
+  const rawText = demoReceiptText;
 
   final items = [
     const DetectedBillItem(
@@ -100,7 +96,7 @@ Thank you for dining with us!
 
   return VisionApiResponse(
     ok: true,
-    model: preferredModel ?? 'google/diffusiongemma-26b-a4b-it',
+    model: preferredModel ?? 'nvidia/nemotron-3.5-super-vl:free',
     fallbackUsed: true,
     durationMs: 780,
     rawText: rawText,

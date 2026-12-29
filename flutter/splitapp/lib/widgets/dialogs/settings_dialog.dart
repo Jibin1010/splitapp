@@ -2,6 +2,9 @@ import 'package:flutter/material.dart';
 import '../../models/split_types.dart';
 import '../../state/bill_state.dart';
 import '../../theme/app_theme.dart';
+import '../ledger_sheet.dart';
+import '../receipt_art.dart';
+import '../dashboard/integrations_card.dart';
 
 class SettingsDialog extends StatelessWidget {
   final BillState state;
@@ -38,156 +41,67 @@ class SettingsDialog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Dialog(
-      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 440),
-        child: Padding(
-          padding: const EdgeInsets.all(20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // Header
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Row(
-                    children: const [
-                      Icon(Icons.settings_rounded, size: 22, color: AppColors.primary),
-                      SizedBox(width: 8),
-                      Text(
-                        'Settings',
-                        style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: AppColors.textPrimary),
-                      ),
-                    ],
-                  ),
-                  IconButton(
-                    icon: const Icon(Icons.close_rounded, size: 20),
-                    onPressed: () => Navigator.of(context).pop(),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 4),
-              const Text(
-                'Currency and local data preferences. No account, no sync.',
-                style: TextStyle(fontSize: 12, color: AppColors.textMuted),
-              ),
-              const SizedBox(height: 18),
-
-              // Currency Selector
-              const Text(
-                'Currency',
-                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.textPrimary),
-              ),
-              const SizedBox(height: 6),
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                decoration: BoxDecoration(
-                  color: AppColors.surfaceElevated,
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: AppColors.border),
-                ),
-                child: DropdownButtonHideUnderline(
-                  child: DropdownButton<CurrencyCode>(
-                    value: state.bill.currency,
-                    isExpanded: true,
-                    dropdownColor: AppColors.surfaceElevated,
-                    style: const TextStyle(fontSize: 13, color: AppColors.textPrimary),
-                    items: CurrencyCode.values.map((code) {
-                      final meta = currencyMetaMap[code]!;
-                      return DropdownMenuItem(
-                        value: code,
-                        child: Text(meta.label),
-                      );
-                    }).toList(),
-                    onChanged: (code) {
-                      if (code != null) state.setCurrency(code);
-                    },
-                  ),
-                ),
-              ),
-              const SizedBox(height: 4),
-              const Text(
-                'Applies to the current bill and becomes the default for new bills.',
-                style: TextStyle(fontSize: 11, color: AppColors.textMuted),
-              ),
-              const SizedBox(height: 16),
-
-              // Privacy Notice Box
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: AppColors.surfaceElevated,
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: AppColors.border),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: const [
-                        Icon(Icons.shield_outlined, size: 16, color: AppColors.success),
-                        SizedBox(width: 6),
-                        Text(
-                          'Privacy',
-                          style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.textPrimary),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 4),
-                    const Text(
-                      'SplitLedger needs no account. Drafts, history and settings stay stored securely on this device. They won’t sync to external servers, and clearing stored data permanently removes them.',
-                      style: TextStyle(fontSize: 11, color: AppColors.textMuted, height: 1.4),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 14),
-
-              // Local Data Box
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: AppColors.surfaceElevated,
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: AppColors.border),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: const [
-                        Icon(Icons.storage_rounded, size: 16, color: AppColors.primary),
-                        SizedBox(width: 6),
-                        Text(
-                          'Local data',
-                          style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.textPrimary),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 4),
-                    const Text(
-                      '“Clear all data” wipes the autosaved draft, saved history and settings, then restores the example bill. There is no way to undo this.',
-                      style: TextStyle(fontSize: 11, color: AppColors.textMuted, height: 1.4),
-                    ),
-                    const SizedBox(height: 10),
-                    ElevatedButton.icon(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: AppColors.danger,
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                      ),
-                      onPressed: () => _confirmClearAll(context),
-                      icon: const Icon(Icons.delete_forever_rounded, size: 16),
-                      label: const Text('Clear all data', style: TextStyle(fontSize: 12)),
-                    ),
-                  ],
-                ),
-              ),
-            ],
+    return AnimatedBuilder(
+      animation: state,
+      builder: (context, child) => LedgerSheet(
+        title: 'Settings',
+        category: 'SPLITLEDGER  /  PREFERENCES',
+        children: [
+          const ExpansionTile(
+            title: Text('Integrations'),
+            subtitle: Text('Restaurant demo'),
+            tilePadding: EdgeInsets.zero,
+            children: [IntegrationsCard()],
           ),
-        ),
+          const SizedBox(height: 12),
+          const Text(
+            'Bill currency',
+            style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
+          ),
+          const SizedBox(height: 5),
+          const Text(
+            'Changes the currency for this bill and future splits. Amounts are not converted.',
+          ),
+          const SizedBox(height: 12),
+          for (final code in CurrencyCode.values)
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: CircleAvatar(
+                backgroundColor: state.bill.currency == code
+                    ? paper
+                    : AppColors.surfaceElevated,
+                child: Text(
+                  currencyMetaMap[code]!.symbol,
+                  style: TextStyle(
+                    color: state.bill.currency == code ? ink : paper,
+                  ),
+                ),
+              ),
+              title: Text(currencyMetaMap[code]!.label),
+              trailing: state.bill.currency == code
+                  ? const Icon(Icons.check_circle, color: AppColors.mintSage)
+                  : null,
+              onTap: () => state.setCurrency(code),
+            ),
+          const Divider(height: 30),
+          const Text(
+            'On this device',
+            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+          ),
+          const SizedBox(height: 6),
+          const Text(
+            'Clearing local data removes this profile’s drafts, history and settings. Cloud bills stay in your account.',
+          ),
+          const SizedBox(height: 14),
+          OutlinedButton.icon(
+            style: OutlinedButton.styleFrom(
+              foregroundColor: AppColors.primaryLight,
+            ),
+            onPressed: () => _confirmClearAll(context),
+            icon: const Icon(Icons.delete_outline),
+            label: const Text('Clear local data'),
+          ),
+        ],
       ),
     );
   }

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { searchNames } from '@/lib/name-directory'
 import { searchUsers } from '@/lib/user-search'
 import { verifyCloudSession } from '@/lib/supabase/db'
 
@@ -81,6 +82,23 @@ export async function GET(req: NextRequest) {
         cached: false,
         results: [],
       })
+    }
+
+    // Display-name lookup for the guest sheet. The existing phone and
+    // demo search stays separate, including its response shape.
+    if (searchParams.get('mode') === 'names') {
+      const offset = Number(searchParams.get('offset') || 0)
+      if (!Number.isSafeInteger(offset) || offset < 0 || query.length > 128) {
+        return NextResponse.json({ ok: false, error: 'Invalid search' }, { status: 400 })
+      }
+      try {
+        const page = await searchNames(query, offset, Math.floor(limit))
+        return NextResponse.json({ ok: true, ...page }, {
+          headers: { 'Cache-Control': 'private, no-store' },
+        })
+      } catch {
+        return NextResponse.json({ ok: false, error: 'Directory unavailable' }, { status: 503 })
+      }
     }
 
     const { results, executionTimeMs, cached } = await searchUsers(query, {

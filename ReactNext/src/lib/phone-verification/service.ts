@@ -12,7 +12,13 @@ import {
   VerificationRepository,
   WebhookEventEntity,
 } from './repository'
-import { linkPhoneIdentity, checkPhoneAttachmentStatus } from '@/lib/supabase/db'
+import {
+  linkPhoneIdentity,
+  checkPhoneAttachmentStatus,
+  upsertTelegramAuthUser,
+  TELEGRAM_NOT_LINKED_TITLE,
+  TELEGRAM_NOT_LINKED_BODY,
+} from '@/lib/supabase/db'
 
 export type VerificationChannel = 'whatsapp' | 'telegram' | 'sms'
 
@@ -21,6 +27,7 @@ export interface CreateChallengeOptions {
   channel?: VerificationChannel
   clientIp?: string
   defaultCountryCode?: string
+  strictDefaultCountry?: boolean
   userId?: string
 }
 
@@ -34,6 +41,8 @@ export interface CreateChallengeResult {
   telegramAppUrl?: string
   e164?: string
   expiresAt?: string
+  code?: string
+  errorTitle?: string
   error?: string
   rateLimitResetMs?: number
 }
@@ -42,9 +51,13 @@ export interface ProcessWebhookResult {
   success: boolean
   status: 'VERIFIED' | 'REJECTED' | 'DUPLICATE' | 'IGNORED'
   reason?: string
+  errorCode?: string
   challengeId?: string
   phoneNumber?: string
   identityId?: string
+  verificationAction?: 'ACCOUNT_CREATION' | 'VERIFICATION'
+  verificationCount?: number
+  verifiedTimestamp?: string
 }
 
 export interface ProcessTelegramResult {
@@ -52,14 +65,18 @@ export interface ProcessTelegramResult {
   action: 'START_COMMAND' | 'PROCESSED_CONTACT' | 'IGNORED' | 'ERROR'
   status?: ChallengeStatus
   reason?: string
+  errorCode?: string
   challengeId?: string
   matches?: boolean
   identityId?: string
   claimedE164?: string
   actualE164?: string
+  verificationAction?: 'ACCOUNT_CREATION' | 'VERIFICATION'
+  verificationCount?: number
+  verifiedTimestamp?: string
 }
 
-export const CHALLENGE_TTL_MS = 1 * 60 * 1000 // Strict 1-minute expiration (user requested 1-min timeout)
+export const CHALLENGE_TTL_MS = 10 * 60 * 1000 // 10-minute TTL to support queued burst traffic
 const MAX_CHALLENGE_ATTEMPTS = 3       // Maximum 3 attempts before challenge is burned
 const IP_RATE_LIMIT = 10               // Max 10 challenges per 10 mins per IP
 const IP_WINDOW_MS = 10 * 60 * 1000
@@ -68,21 +85,25 @@ const PHONE_WINDOW_MS = 60 * 60 * 1000
 
 export class PhoneVerificationService {
   private businessNumber: string
-  private telegramBotUsername: string
+  private customBotUsername?: string
 
   constructor(businessNumber?: string, botUsername?: string) {
     const envNum =
       businessNumber ||
       process.env.WHATSAPP_BUSINESS_NUMBER ||
-      process.env.NEXT_PUBLIC_WHATSAPP_BOT_NUMBER ||
-      '919111222333'
+      ''
 
     this.businessNumber = envNum.replace(/[^0-9]/g, '')
-    this.telegramBotUsername =
-      botUsername ||
+    this.customBotUsername = botUsername ? botUsername.replace(/^@/, '').trim() : undefined
+  }
+
+  private getBotUsername(): string {
+    const raw =
+      this.customBotUsername ||
       process.env.TELEGRAM_BOT_USERNAME ||
       process.env.NEXT_PUBLIC_TELEGRAM_BOT_USERNAME ||
-      'SplitAppVerifyBot'
+      'SplitLedgerVerifyBot'
+    return raw.replace(/^@/, '').trim()
   }
 
   /**
@@ -93,7 +114,7 @@ export class PhoneVerificationService {
     parse_mode?: 'Markdown' | 'HTML'
     reply_markup?: any
   }): Promise<boolean> {
-    const token = process.env.TELEGRAM_BOT_TOKEN
+    const token = (process.env.TELEGRAM_BOT_TOKEN || '').trim()
     if (!token) {
       // Graceful fallback when bot token is not yet configured
       return false
@@ -109,6 +130,9 @@ export class PhoneVerificationService {
         }),
       })
       const data = await res.json()
+      if (!data?.ok) {
+        console.error('Telegram API sendMessage error:', data)
+      }
       return Boolean(data?.ok)
     } catch (err) {
       console.error('Failed to send Telegram Bot message:', (err as any)?.message)
@@ -129,7 +153,9 @@ export class PhoneVerificationService {
     } = options
 
     // 1. Phone number validation and E.164 normalization
-    const normalized = normalizePhoneNumber(rawPhone, defaultCountryCode)
+    const normalized = normalizePhoneNumber(rawPhone, defaultCountryCode, {
+      strictDefaultCountry: options.strictDefaultCountry,
+    })
     if (!normalized.isValid) {
       return {
         success: false,
@@ -138,16 +164,19 @@ export class PhoneVerificationService {
     }
 
     // 1b. Anti-Collision & Exclusive Phone Binding Check
-    try {
+    const isTest = process.env.NODE_ENV === 'test' && !process.env.TEST_WITH_LIVE_DB
+    if (isTest) {
       const memCheck = await VerificationRepository.checkPhoneAttachment(normalized.e164, userId)
       if (!memCheck.allowed) {
         return {
           success: false,
+          code: memCheck.code,
+          errorTitle: memCheck.errorTitle,
           error: memCheck.error,
         }
       }
-      const isTest = process.env.NODE_ENV === 'test' && !process.env.TEST_WITH_LIVE_DB
-      if (!isTest) {
+    } else {
+      try {
         const dbCheck = await checkPhoneAttachmentStatus({
           phone: normalized.e164,
           currentIdentityId: userId,
@@ -155,16 +184,20 @@ export class PhoneVerificationService {
         if (!dbCheck.allowed) {
           return {
             success: false,
+            code: dbCheck.code,
+            errorTitle: dbCheck.errorTitle,
             error: dbCheck.error,
           }
         }
-      }
-    } catch {
-      const memCheck = await VerificationRepository.checkPhoneAttachment(normalized.e164, userId)
-      if (!memCheck.allowed) {
-        return {
-          success: false,
-          error: memCheck.error,
+      } catch {
+        const memCheck = await VerificationRepository.checkPhoneAttachment(normalized.e164, userId)
+        if (!memCheck.allowed) {
+          return {
+            success: false,
+            code: memCheck.code,
+            errorTitle: memCheck.errorTitle,
+            error: memCheck.error,
+          }
         }
       }
     }
@@ -223,11 +256,12 @@ export class PhoneVerificationService {
     await VerificationRepository.createChallenge(challengeEntity)
 
     // 5. Build Deep Links for Telegram or WhatsApp (both Web and Native Mobile App Schemes)
+    const botUsername = this.getBotUsername()
     const message = `VERIFY ${challengeId} ${secretToken}`
     const whatsappUrl = `https://wa.me/${this.businessNumber}?text=${encodeURIComponent(message)}`
     const whatsappAppUrl = `whatsapp://send?phone=${this.businessNumber}&text=${encodeURIComponent(message)}`
-    const telegramUrl = `https://t.me/${this.telegramBotUsername}?start=${challengeId}`
-    const telegramAppUrl = `tg://resolve?domain=${this.telegramBotUsername}&start=${challengeId}`
+    const telegramUrl = `https://t.me/${botUsername}?start=${challengeId}`
+    const telegramAppUrl = `tg://resolve?domain=${botUsername}&start=${challengeId}`
 
     return {
       success: true,
@@ -254,7 +288,8 @@ export class PhoneVerificationService {
     const chatId = message.chat?.id
     const fromUser = message.from || {}
     const telegramUserId = fromUser.id
-    const telegramUsername = fromUser.username || fromUser.first_name || ''
+    const telegramUsername =
+      typeof fromUser.username === 'string' ? fromUser.username.trim() : ''
 
     // -------------------------------------------------------------
     // Case 1: Incoming /start <challengeId> deep link from Telegram web button
@@ -265,6 +300,27 @@ export class PhoneVerificationService {
       const candidateChallengeId = parts[1]?.trim()
 
       if (candidateChallengeId) {
+        const existingChallenge = await VerificationRepository.findChallengeById(candidateChallengeId)
+        if (
+          existingChallenge &&
+          (existingChallenge.status === 'EXPIRED' ||
+            existingChallenge.status === 'CANCELLED' ||
+            new Date() > existingChallenge.expiresAt)
+        ) {
+          await this.sendTelegramMessage(chatId, {
+            text: `⏰ *Verification Request Expired*\n\nYour 1-minute verification session has expired or been cancelled.\n\nPlease return to SplitLedger and tap *"Start New Verification"* to try again.`,
+            parse_mode: 'Markdown',
+            reply_markup: { remove_keyboard: true },
+          })
+
+          return {
+            success: true,
+            action: 'START_COMMAND',
+            status: 'EXPIRED',
+            challengeId: candidateChallengeId,
+          }
+        }
+
         // Associate this Telegram user ID with the challenge in DB & memory
         await VerificationRepository.associateTelegramUser(
           candidateChallengeId,
@@ -274,7 +330,7 @@ export class PhoneVerificationService {
 
         // Send 1-Tap native contact request keyboard to user's Telegram
         await this.sendTelegramMessage(chatId, {
-          text: `👋 *Welcome to SplitApp!*\n\nTo complete login, tap the button below to share and verify your phone number.\n\n🔒 _Telegram securely verifies that this matches your active SIM card._`,
+          text: `👋 *Welcome to SplitLedger!*\n\nTo complete login, tap the button below to share and verify your phone number.\n\n🔒 _Telegram securely verifies that this matches your active SIM card._`,
           parse_mode: 'Markdown',
           reply_markup: {
             keyboard: [
@@ -299,7 +355,7 @@ export class PhoneVerificationService {
 
       // /start without challenge
       await this.sendTelegramMessage(chatId, {
-        text: `👋 *SplitApp Phone Verification*\n\nTo log in or verify your account, please click the *"Verify with Telegram"* button on the SplitApp website.`,
+        text: `👋 *Welcome to SplitLedger!*\n\nTo use Telegram with SplitLedger:\n1️⃣ Sign up or sign in with *Google or Gmail* on SplitLedger first.\n2️⃣ Verify your Telegram number once inside your account.\n3️⃣ After linking, you can sign in anytime with Telegram!`,
         parse_mode: 'Markdown',
       })
 
@@ -313,9 +369,9 @@ export class PhoneVerificationService {
       const contact = message.contact
 
       // Security Check 1: Telegram Native SIM Ownership Verification
-      // contact.user_id must match message.from.id.
+      // contact.user_id must exist and match message.from.id.
       // If contact.user_id is missing or doesn't match, user picked someone else's contact card!
-      if (contact.user_id && contact.user_id !== telegramUserId) {
+      if (!contact.user_id || contact.user_id !== telegramUserId) {
         await this.sendTelegramMessage(chatId, {
           text: `⚠️ *Untrusted Contact Card*\n\nPlease tap the *"Verify My Phone Number"* button to share your own account number, rather than a contact card from your address book.`,
           parse_mode: 'Markdown',
@@ -332,7 +388,7 @@ export class PhoneVerificationService {
       const challenge = await VerificationRepository.findPendingChallengeByTelegramUser(telegramUserId)
       if (!challenge) {
         await this.sendTelegramMessage(chatId, {
-          text: `⚠️ No active verification request found or the 1-minute session expired.\n\nPlease return to SplitApp and tap "Verify with Telegram" to start a new request.`,
+          text: `⚠️ *No active verification request found*\n\nFirst sign up or sign in with *Google or Gmail* on SplitLedger, then tap *"Verify with Telegram"* inside your account to start linking.`,
           parse_mode: 'Markdown',
           reply_markup: { remove_keyboard: true },
         })
@@ -362,10 +418,13 @@ export class PhoneVerificationService {
 
       // Extract & normalize actual sender phone number
       const actualRawPhone = contact.phone_number || ''
-      const normalizedActual = normalizePhoneNumber(actualRawPhone)
+      const actualWithPlus = actualRawPhone.trim().startsWith('+')
+        ? actualRawPhone.trim()
+        : `+${actualRawPhone.trim().replace(/[^\d]/g, '')}`
+      const normalizedActual = normalizePhoneNumber(actualWithPlus)
       const actualSenderE164 = normalizedActual.isValid
         ? normalizedActual.e164
-        : (actualRawPhone.startsWith('+') ? actualRawPhone : `+${actualRawPhone}`)
+        : actualWithPlus
 
       // Run Zero-Trust Comparison Engine
       const comparison = await VerificationRepository.processComparison({
@@ -377,16 +436,126 @@ export class PhoneVerificationService {
         telegramUsername,
       })
 
-      if (comparison.matches) {
-        // Success! Number matches claimed number
+      if (comparison.conflict) {
+        const isNotLinked = comparison.errorCode === 'TELEGRAM_NOT_LINKED'
         await this.sendTelegramMessage(chatId, {
-          text: `✅ *Phone Verified Successfully!*\n\nYour number *${actualSenderE164}* has been verified.\n\nYou are now authenticated. Return to your browser to continue!`,
+          text: isNotLinked
+            ? `🔒 *${TELEGRAM_NOT_LINKED_TITLE}*\n\n${TELEGRAM_NOT_LINKED_BODY}`
+            : `❌ *Cannot Connect Telegram*\n\n${comparison.error || 'This phone number is already connected to another SplitLedger account. One Telegram account cannot be connected to two SplitLedger accounts.'}`,
           parse_mode: 'Markdown',
           reply_markup: { remove_keyboard: true },
         })
 
-        // Upsert verified user in repository
-        await VerificationRepository.upsertVerifiedUser(actualSenderE164)
+        return {
+          success: false,
+          action: 'PROCESSED_CONTACT',
+          status: comparison.status,
+          matches: false,
+          errorCode: comparison.errorCode || 'PHONE_ALREADY_CONNECTED_TO_GOOGLE',
+          reason: comparison.error || comparison.errorCode || 'PHONE_ALREADY_CONNECTED_TO_GOOGLE',
+          challengeId: challenge.id,
+          claimedE164: comparison.claimedE164,
+          actualE164: actualSenderE164,
+        }
+      }
+
+      if (comparison.matches) {
+        // Upsert into Supabase native auth.users & public.profiles (strict lookup-only when no currentUserId)
+        if (process.env.NODE_ENV !== 'test' || process.env.TEST_WITH_LIVE_DB) {
+          try {
+            const authUser = await upsertTelegramAuthUser({
+              phone: actualSenderE164,
+              telegramUserId: contact.user_id,
+              telegramUsername: telegramUsername || message.from?.username,
+              currentUserId: comparison.identityId || undefined,
+            })
+            if (authUser?.userId) {
+              comparison.identityId = authUser.userId
+              challenge.identityId = authUser.userId
+            }
+          } catch (dbErr: any) {
+            const errMsg = dbErr?.message || ''
+            const knownCodes = [
+              'TELEGRAM_NOT_LINKED',
+              'TELEGRAM_ALREADY_LINKED',
+              'ACCOUNT_ALREADY_HAS_TELEGRAM',
+              'TELEGRAM_ACCOUNT_MISMATCH',
+              'TELEGRAM_PHONE_MISMATCH',
+              'TELEGRAM_IDENTITY_CONFLICT',
+              'PHONE_ALREADY_CONNECTED_TO_GOOGLE',
+              'ACCOUNT_ALREADY_HAS_PHONE',
+            ]
+            const matchedCode = knownCodes.find((c) => errMsg.includes(c))
+            if (
+              matchedCode ||
+              errMsg.includes('two Google accounts') ||
+              errMsg.includes('two users') ||
+              errMsg.includes('already linked') ||
+              errMsg.includes('already attached')
+            ) {
+              const isNotLinked = matchedCode === 'TELEGRAM_NOT_LINKED'
+              const displayReason = isNotLinked
+                ? TELEGRAM_NOT_LINKED_BODY
+                : errMsg || 'This Telegram identity cannot be linked to this account.'
+              await this.sendTelegramMessage(chatId, {
+                text: isNotLinked
+                  ? `🔒 *${TELEGRAM_NOT_LINKED_TITLE}*\n\n${TELEGRAM_NOT_LINKED_BODY}`
+                  : `❌ *Cannot Connect Telegram*\n\n${displayReason}`,
+                parse_mode: 'Markdown',
+                reply_markup: { remove_keyboard: true },
+              })
+              return {
+                success: false,
+                action: 'PROCESSED_CONTACT',
+                status: 'CANCELLED',
+                matches: false,
+                errorCode: matchedCode || 'TELEGRAM_CONFLICT',
+                reason: displayReason,
+                challengeId: challenge.id,
+                claimedE164: comparison.claimedE164,
+                actualE164: actualSenderE164,
+              }
+            }
+            console.warn('Native auth.users Telegram upsert warning:', dbErr)
+          }
+        }
+
+        // Track 1st time vs subsequent verification in memory & DB
+        const verifiedUser = await VerificationRepository.upsertVerifiedUser(actualSenderE164)
+        const targetIdentityId = comparison.identityId || verifiedUser.id
+        let verificationAction: 'ACCOUNT_CREATION' | 'VERIFICATION' = 'VERIFICATION'
+        let verificationCount: number | undefined
+        let verifiedTimestamp: string | undefined
+
+        if (targetIdentityId) {
+          try {
+            const eventRecord = await VerificationRepository.recordVerificationEvent({
+              identityId: targetIdentityId,
+              channel: 'telegram',
+              challengeId: challenge.id,
+            })
+            if (eventRecord) {
+              verificationAction = eventRecord.verificationAction
+              verificationCount = eventRecord.verificationCount
+              verifiedTimestamp = eventRecord.verifiedTimestamp
+            }
+          } catch (evtErr) {
+            console.warn('Verification event logging warning:', evtErr)
+          }
+        }
+
+        const timeNote = verifiedTimestamp ? `\n🕒 Time: \`${verifiedTimestamp}\`` : ''
+        const confirmationText =
+          verificationAction === 'ACCOUNT_CREATION'
+            ? `🎉 *Account Created & Phone Verified!*\n\nWelcome to SplitLedger! Your number *${actualSenderE164}* has created your account (Verification #${verificationCount || 1}).${timeNote}\n\nReturn to your browser to continue!`
+            : `✅ *Phone Verified Successfully!*\n\nYour number *${actualSenderE164}* was verified (Verification #${verificationCount || 1}).${timeNote}\n\nYou are now authenticated. Return to your browser to continue!`
+
+        // Success! Number matches claimed number
+        await this.sendTelegramMessage(chatId, {
+          text: confirmationText,
+          parse_mode: 'Markdown',
+          reply_markup: { remove_keyboard: true },
+        })
 
         return {
           success: true,
@@ -396,7 +565,10 @@ export class PhoneVerificationService {
           challengeId: challenge.id,
           claimedE164: comparison.claimedE164,
           actualE164: actualSenderE164,
-          identityId: comparison.identityId || undefined,
+          identityId: targetIdentityId || undefined,
+          verificationAction,
+          verificationCount,
+          verifiedTimestamp,
         }
       } else {
         // Mismatch! Sender Telegram phone doesn't match entered phone
@@ -429,13 +601,20 @@ export class PhoneVerificationService {
   }
 
   /**
-   * Testing simulator for Telegram contact sharing.
+   * Testing helper for unit tests only (permanently blocked outside NODE_ENV === 'test').
    */
   async simulateTelegramContact(params: {
     challengeId: string
     actualPhone?: string
     simulateMismatch?: boolean
   }): Promise<ProcessTelegramResult> {
+    if (process.env.NODE_ENV !== 'test') {
+      return {
+        success: false,
+        action: 'ERROR',
+        reason: 'Verification simulator is permanently disabled.',
+      }
+    }
     const { challengeId, simulateMismatch = false } = params
     const challenge = await VerificationRepository.findChallengeById(challengeId)
     if (!challenge) {
@@ -456,8 +635,88 @@ export class PhoneVerificationService {
       telegramUsername: 'simulator_user',
     })
 
+    if (comparison.conflict) {
+      return {
+        success: false,
+        action: 'PROCESSED_CONTACT',
+        status: comparison.status,
+        matches: false,
+        errorCode: comparison.errorCode,
+        reason: comparison.error || comparison.errorCode,
+        challengeId,
+        claimedE164: comparison.claimedE164,
+        actualE164: simulatedPhone,
+      }
+    }
+
     if (comparison.matches) {
-      await VerificationRepository.upsertVerifiedUser(simulatedPhone)
+      const verifiedUser = await VerificationRepository.upsertVerifiedUser(simulatedPhone)
+
+      // Upsert into Supabase native auth.users & public.profiles when live DB enabled
+      if (process.env.TEST_WITH_LIVE_DB) {
+        try {
+          const authUser = await upsertTelegramAuthUser({
+            phone: simulatedPhone,
+            telegramUserId: 999999,
+            telegramUsername: 'simulator_user',
+            currentUserId: comparison.identityId || undefined,
+          })
+          if (authUser?.userId) {
+            comparison.identityId = authUser.userId
+            challenge.identityId = authUser.userId
+          }
+        } catch (dbErr: any) {
+          const msg = dbErr?.message || ''
+          const knownCodes = [
+            'TELEGRAM_NOT_LINKED',
+            'TELEGRAM_ALREADY_LINKED',
+            'ACCOUNT_ALREADY_HAS_TELEGRAM',
+            'TELEGRAM_ACCOUNT_MISMATCH',
+            'TELEGRAM_PHONE_MISMATCH',
+            'TELEGRAM_IDENTITY_CONFLICT',
+            'PHONE_ALREADY_CONNECTED_TO_GOOGLE',
+            'ACCOUNT_ALREADY_HAS_PHONE',
+          ]
+          const matchedCode = knownCodes.find((c) => msg.includes(c))
+          if (matchedCode) {
+            return {
+              success: false,
+              action: 'PROCESSED_CONTACT',
+              status: 'CANCELLED',
+              matches: false,
+              errorCode: matchedCode,
+              reason: msg,
+              challengeId,
+              claimedE164: comparison.claimedE164,
+              actualE164: simulatedPhone,
+            }
+          }
+          console.warn('Native auth.users Telegram simulation warning:', dbErr)
+        }
+      }
+
+      const targetIdentityId = comparison.identityId || verifiedUser.id
+      let verificationAction: 'ACCOUNT_CREATION' | 'VERIFICATION' | undefined
+      let verificationCount: number | undefined
+      let verifiedTimestamp: string | undefined
+
+      if (targetIdentityId) {
+        try {
+          const evt = await VerificationRepository.recordVerificationEvent({
+            identityId: targetIdentityId,
+            channel: 'telegram',
+            challengeId,
+          })
+          if (evt) {
+            verificationAction = evt.verificationAction
+            verificationCount = evt.verificationCount
+            verifiedTimestamp = evt.verifiedTimestamp
+          }
+        } catch (evtErr) {
+          console.warn('Simulated verification event logging warning:', evtErr)
+        }
+      }
+
       return {
         success: true,
         action: 'PROCESSED_CONTACT',
@@ -466,7 +725,10 @@ export class PhoneVerificationService {
         challengeId,
         claimedE164: comparison.claimedE164,
         actualE164: simulatedPhone,
-        identityId: comparison.identityId || undefined,
+        identityId: targetIdentityId || undefined,
+        verificationAction,
+        verificationCount,
+        verifiedTimestamp,
       }
     } else {
       return {
@@ -566,7 +828,10 @@ export class PhoneVerificationService {
     }
 
     // 6. Strict Sender Phone Number Verification (Normalized E.164 equality)
-    if (!arePhonesEqual(senderNumber, challenge.phoneNumber)) {
+    const normalizedSenderForCompare = senderNumber.trim().startsWith('+')
+      ? senderNumber
+      : `+${senderNumber.trim().replace(/[^\d]/g, '')}`
+    if (!arePhonesEqual(normalizedSenderForCompare, challenge.phoneNumber)) {
       const attempts = await VerificationRepository.recordAttempt(challenge.id)
       if (attempts >= MAX_CHALLENGE_ATTEMPTS) {
         await VerificationRepository.cancelChallenge(challenge.id)
@@ -607,21 +872,85 @@ export class PhoneVerificationService {
       }
     }
 
-    // 9. Upsert verified user & record replay protection event
-    await VerificationRepository.upsertVerifiedUser(challenge.phoneNumber)
-
-    // 9b. Supabase 5NF Account Linking
+    // 9. Supabase 5NF & Native Account Lookup / Linking
     let cloudIdentityId = challenge.userId || null
-    try {
-      const linked = await linkPhoneIdentity({
-        phone: challenge.phoneNumber,
-        targetIdentityId: cloudIdentityId || undefined,
-      })
-      if (linked?.identityId) {
-        cloudIdentityId = linked.identityId
+    if (process.env.NODE_ENV !== 'test' || process.env.TEST_WITH_LIVE_DB) {
+      try {
+        const linked = await linkPhoneIdentity({
+          phone: challenge.phoneNumber,
+          targetIdentityId: cloudIdentityId || undefined,
+        })
+        if (linked?.identityId) {
+          cloudIdentityId = linked.identityId
+        }
+      } catch (dbErr: any) {
+        const msg = dbErr?.message || ''
+        if (
+          msg.includes('TELEGRAM_NOT_LINKED') ||
+          msg.includes('PHONE_ALREADY_CONNECTED_TO_GOOGLE') ||
+          msg.includes('TELEGRAM_ALREADY_LINKED') ||
+          msg.includes('ACCOUNT_ALREADY_HAS_PHONE')
+        ) {
+          await VerificationRepository.cancelChallenge(challenge.id)
+          await this.recordWebhookFailure(whatsappMessageId, senderNumber, rawPayload)
+          return {
+            success: false,
+            status: 'REJECTED',
+            errorCode: msg.includes('TELEGRAM_NOT_LINKED') ? 'TELEGRAM_NOT_LINKED' : 'TELEGRAM_CONFLICT',
+            reason: msg,
+            challengeId: challenge.id,
+          }
+        }
+        console.error('Supabase 5NF phone linking error:', dbErr)
       }
-    } catch (dbErr) {
-      console.error('Supabase 5NF phone linking error (non-fatal):', dbErr)
+
+      if (!cloudIdentityId) {
+        await VerificationRepository.cancelChallenge(challenge.id)
+        await this.recordWebhookFailure(whatsappMessageId, senderNumber, rawPayload)
+        return {
+          success: false,
+          status: 'REJECTED',
+          errorCode: 'TELEGRAM_NOT_LINKED',
+          reason: TELEGRAM_NOT_LINKED_BODY,
+          challengeId: challenge.id,
+        }
+      }
+
+      try {
+        const authUser = await upsertTelegramAuthUser({
+          phone: challenge.phoneNumber,
+          currentUserId: cloudIdentityId,
+        })
+        if (authUser?.userId) {
+          cloudIdentityId = authUser.userId
+        }
+      } catch (dbErr) {
+        console.warn('Native auth.users WhatsApp upsert warning:', dbErr)
+      }
+    }
+
+    const verifiedUser = await VerificationRepository.upsertVerifiedUser(challenge.phoneNumber)
+
+    const targetIdentityId = cloudIdentityId || verifiedUser.id
+    let verificationAction: 'ACCOUNT_CREATION' | 'VERIFICATION' | undefined
+    let verificationCount: number | undefined
+    let verifiedTimestamp: string | undefined
+
+    if (targetIdentityId) {
+      try {
+        const evt = await VerificationRepository.recordVerificationEvent({
+          identityId: targetIdentityId,
+          channel: 'whatsapp',
+          challengeId: challenge.id,
+        })
+        if (evt) {
+          verificationAction = evt.verificationAction
+          verificationCount = evt.verificationCount
+          verifiedTimestamp = evt.verifiedTimestamp
+        }
+      } catch (evtErr) {
+        console.warn('WhatsApp verification event logging warning:', evtErr)
+      }
     }
 
     await VerificationRepository.recordWebhookEvent({
@@ -638,7 +967,10 @@ export class PhoneVerificationService {
       status: 'VERIFIED',
       challengeId: challenge.id,
       phoneNumber: challenge.phoneNumber,
-      identityId: cloudIdentityId || undefined,
+      identityId: targetIdentityId || undefined,
+      verificationAction,
+      verificationCount,
+      verifiedTimestamp,
     }
   }
 
@@ -654,10 +986,33 @@ export class PhoneVerificationService {
     attempts?: number
     verifiedAt?: string | null
     expiresAt?: string
+    identityId?: string
+    errorCode?: string | null
+    error?: string | null
+    verificationAction?: 'ACCOUNT_CREATION' | 'VERIFICATION' | null
+    verificationCount?: number | null
+    verifiedTimestamp?: string | null
   }> {
     const challenge = await VerificationRepository.findChallengeById(challengeId)
     if (!challenge) {
       return { status: 'NOT_FOUND' }
+    }
+
+    let verificationAction: 'ACCOUNT_CREATION' | 'VERIFICATION' | null = null
+    let verificationCount: number | null = null
+    let verifiedTimestamp: string | null = null
+
+    if (challenge.status === 'VERIFIED') {
+      try {
+        const evt = await VerificationRepository.getVerificationEventByChallenge(challengeId)
+        if (evt) {
+          verificationAction = evt.verificationAction
+          verificationCount = evt.verificationCount
+          verifiedTimestamp = evt.verifiedTimestamp
+        }
+      } catch {
+        // Ignore lookup error to keep status polling resilient
+      }
     }
 
     return {
@@ -669,6 +1024,12 @@ export class PhoneVerificationService {
       attempts: challenge.attempts,
       verifiedAt: challenge.verifiedAt?.toISOString() || null,
       expiresAt: challenge.expiresAt.toISOString(),
+      identityId: challenge.identityId || undefined,
+      errorCode: challenge.failureCode || null,
+      error: challenge.failureReason || null,
+      verificationAction,
+      verificationCount,
+      verifiedTimestamp,
     }
   }
 

@@ -1,11 +1,12 @@
 import 'package:flutter/material.dart';
+import '../../core/dummy_people.dart';
 import '../../core/money.dart';
 import '../../models/split_types.dart';
-import '../../theme/app_theme.dart';
-import '../common/person_avatar.dart';
+import '../receipt_art.dart';
 
 class UserSwitcherProfileCard extends StatelessWidget {
   final Person person;
+  final int index;
   final bool isSelected;
   final int share;
   final int paid;
@@ -16,6 +17,7 @@ class UserSwitcherProfileCard extends StatelessWidget {
   const UserSwitcherProfileCard({
     super.key,
     required this.person,
+    this.index = 0,
     required this.isSelected,
     required this.share,
     required this.paid,
@@ -24,154 +26,247 @@ class UserSwitcherProfileCard extends StatelessWidget {
     required this.onTap,
   });
 
+  static const _stockPhotos = [2, 3, 0, 1, 4];
+  static const _colors = [
+    (Color(0xffffcfb8), Color(0xff382721)),
+    (Color(0xffd8e4ff), Color(0xff243567)),
+    (Color(0xffd2e9d5), Color(0xff133c2f)),
+  ];
+
+  Widget _avatar() {
+    final photo = person.photo?.trim() ?? '';
+    final asset = _stockPhotos[index % _stockPhotos.length];
+    final fallback = Image.asset(
+      'assets/guest_check/$asset.png',
+      fit: BoxFit.cover,
+    );
+    // New guests can have a generated stock photo instead of a personal photo.
+    if (photo.isEmpty || dummyPeopleRaw.any((p) => p.photo == photo)) {
+      return fallback;
+    }
+    return Image.network(
+      photo,
+      fit: BoxFit.cover,
+      errorBuilder: (_, _, _) => fallback,
+      loadingBuilder: (_, child, progress) =>
+          progress == null ? child : fallback,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    return InkWell(
+    final (fill, text) = _colors[index % _colors.length];
+    final balance = net == 0
+        ? 'Settled'
+        : net < 0
+        ? 'Owes'
+        : 'Gets back';
+    final amount = formatMoney(net.abs(), currency);
+    final tone = net < 0
+        ? const Color(0xffa82d16)
+        : net > 0
+        ? const Color(0xff005a3a)
+        : text;
+    final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
+    final duration = MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : const Duration(milliseconds: 210);
+    return Semantics(
+      button: true,
+      selected: isSelected,
+      excludeSemantics: true,
       onTap: onTap,
-      borderRadius: BorderRadius.circular(16),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 200),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-        decoration: BoxDecoration(
-          color: isSelected
-              ? AppColors.electricIris.withValues(alpha: 0.15)
-              : AppColors.surfaceElevated,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(
-            color: isSelected ? AppColors.electricIris : AppColors.borderSubtle,
-            width: isSelected ? 1.8 : 1,
-          ),
+      label: [
+        person.name,
+        'Share ${formatMoney(share, currency)}',
+        'Paid ${formatMoney(paid, currency)}',
+        net == 0 ? balance : '$balance $amount',
+      ].join(', '),
+      child: AnimatedPadding(
+        duration: duration,
+        curve: Curves.easeOutCubic,
+        padding: EdgeInsets.only(
+          top: isSelected ? 0 : 7,
+          bottom: isSelected ? 7 : 0,
         ),
-        child: Row(
-          children: [
-            PersonAvatar(
-              name: person.name,
-              photo: person.photo,
-              size: AvatarSize.md,
-              isPayer: paid > 0,
-              showBadge: isSelected,
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+        child: CustomPaint(
+          painter: _TicketPainter(fill, text, isSelected),
+          child: Material(
+            color: Colors.transparent,
+            child: InkWell(
+              borderRadius: BorderRadius.circular(14),
+              onTap: onTap,
+              child: Stack(
+                fit: StackFit.expand,
                 children: [
-                  Wrap(
-                    spacing: 5,
-                    runSpacing: 3,
-                    crossAxisAlignment: WrapCrossAlignment.center,
+                  Column(
                     children: [
-                      Text(
-                        person.name,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.w700,
-                          fontSize: 14,
+                      Expanded(
+                        flex: 57,
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(6, 7, 6, 4),
+                          child: Column(
+                            children: [
+                              Expanded(
+                                flex: 22,
+                                child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Text(
+                                    'Nº ${(index + 1).toString().padLeft(2, '0')}',
+                                    style: typewriter.copyWith(
+                                      color: text,
+                                      fontSize: 10,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              Expanded(
+                                flex: 51,
+                                child: Center(
+                                  child: SizedBox.square(
+                                    dimension: 46,
+                                    child: ClipOval(child: _avatar()),
+                                  ),
+                                ),
+                              ),
+                              Expanded(
+                                flex: 27,
+                                child: Center(
+                                  child: Text(
+                                    person.name,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontFamily: 'LedgerItalic',
+                                      fontWeight: FontWeight.w600,
+                                      fontSize: 18,
+                                      height: 1.12,
+                                      color: text,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
-                      if (isSelected)
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 6, vertical: 2),
-                          decoration: BoxDecoration(
-                            color: AppColors.electricIris,
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: const Text(
-                            'YOU',
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontSize: 9,
-                              fontWeight: FontWeight.w900,
-                            ),
+                      Expanded(
+                        flex: 43,
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(6, 6, 6, 12),
+                          child: Column(
+                            children: [
+                              Expanded(
+                                child: Center(
+                                  child: FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    child: Column(
+                                      children: [
+                                        if (net != 0)
+                                          Text(
+                                            balance,
+                                            style: TextStyle(
+                                              fontSize: 11,
+                                              fontWeight: FontWeight.w700,
+                                              color: tone,
+                                            ),
+                                          ),
+                                        Text(
+                                          net == 0 ? balance : amount,
+                                          style: TextStyle(
+                                            fontSize: net == 0 ? 14 : 16,
+                                            fontWeight: FontWeight.w900,
+                                            color: tone,
+                                            letterSpacing: -0.4,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(height: 7),
+                              FractionallySizedBox(
+                                widthFactor: 0.7,
+                                child: SizedBox(
+                                  height: 11 * scale,
+                                  child: const CustomPaint(painter: Barcode()),
+                                ),
+                              ),
+                            ],
                           ),
                         ),
-                      if (paid > 0)
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 6, vertical: 2),
-                          decoration: BoxDecoration(
-                            color: AppColors.honeyYellow.withValues(alpha: 0.2),
-                            borderRadius: BorderRadius.circular(10),
-                            border: Border.all(
-                                color: AppColors.honeyYellow
-                                    .withValues(alpha: 0.4)),
-                          ),
-                          child: const Text(
-                            'PAYER',
-                            style: TextStyle(
-                              color: AppColors.honeyYellow,
-                              fontSize: 9,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                        ),
+                      ),
                     ],
                   ),
-                  const SizedBox(height: 3),
-                  Text(
-                    'Share: ${formatMoney(share, currency)}${paid > 0 ? ' • Paid: ${formatMoney(paid, currency)}' : ''}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: Colors.white.withValues(alpha: 0.6),
-                      fontSize: 11,
+                  Positioned(
+                    top: 7,
+                    right: 5,
+                    child: AnimatedScale(
+                      duration: duration,
+                      scale: isSelected ? 1 : 0,
+                      child: const CircleAvatar(
+                        radius: 10,
+                        backgroundColor: ink,
+                        child: Icon(
+                          Icons.check_rounded,
+                          size: 14,
+                          color: Colors.white,
+                        ),
+                      ),
                     ),
                   ),
                 ],
               ),
             ),
-            // Net balance badge
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: net > 0
-                        ? AppColors.mintSage.withValues(alpha: 0.15)
-                        : (net < 0
-                            ? AppColors.coral.withValues(alpha: 0.15)
-                            : Colors.white.withValues(alpha: 0.08)),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Text(
-                    net > 0
-                        ? '+${formatMoney(net, currency)}'
-                        : (net < 0 ? formatMoney(net, currency) : 'Settled'),
-                    style: TextStyle(
-                      color: net > 0
-                          ? AppColors.mintSage
-                          : (net < 0 ? AppColors.coral : Colors.white70),
-                      fontWeight: FontWeight.w800,
-                      fontSize: 11,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  net > 0 ? 'gets back' : (net < 0 ? 'owes' : 'balanced'),
-                  style: TextStyle(
-                    color: Colors.white.withValues(alpha: 0.4),
-                    fontSize: 9,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(width: 8),
-            Icon(
-              isSelected
-                  ? Icons.check_circle_rounded
-                  : Icons.radio_button_unchecked_rounded,
-              color: isSelected ? AppColors.electricIris : Colors.white24,
-              size: 20,
-            ),
-          ],
+          ),
         ),
       ),
     );
   }
+}
+
+class _TicketPainter extends CustomPainter {
+  const _TicketPainter(this.fill, this.text, this.selected);
+  final Color fill, text;
+  final bool selected;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final y = size.height * .57;
+    final shape = Path.combine(
+      PathOperation.difference,
+      Path()..addRRect(
+        RRect.fromRectAndRadius(
+          (Offset.zero & size).deflate(1),
+          const Radius.circular(13),
+        ),
+      ),
+      Path()
+        ..addOval(Rect.fromCircle(center: Offset(0, y), radius: 6))
+        ..addOval(Rect.fromCircle(center: Offset(size.width, y), radius: 6)),
+    );
+    canvas.drawPath(shape, Paint()..color = fill);
+    if (selected) {
+      canvas.drawPath(
+        shape,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2
+          ..color = const Color(0xff113e32),
+      );
+    }
+    final dash = Paint()
+      ..color = text.withValues(alpha: .4)
+      ..strokeWidth = 1;
+    for (double x = 9; x < size.width - 11; x += 6) {
+      canvas.drawLine(Offset(x, y), Offset(x + 3, y), dash);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_TicketPainter old) =>
+      old.selected != selected || old.fill != fill || old.text != text;
 }
 
 class UserSwitcherAddForm extends StatelessWidget {
@@ -179,7 +274,6 @@ class UserSwitcherAddForm extends StatelessWidget {
   final String? errorText;
   final VoidCallback onCancel;
   final VoidCallback onSubmit;
-
   const UserSwitcherAddForm({
     super.key,
     required this.controller,
@@ -189,82 +283,28 @@ class UserSwitcherAddForm extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: AppColors.surfaceElevated,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.electricIris.withValues(alpha: 0.5)),
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      TextField(
+        controller: controller,
+        autofocus: true,
+        textCapitalization: TextCapitalization.words,
+        textInputAction: TextInputAction.done,
+        decoration: InputDecoration(
+          labelText: 'Name',
+          errorText: errorText,
+          errorMaxLines: 3,
+        ),
+        onSubmitted: (_) => onSubmit(),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const Text(
-            'ADD PERSON PROFILE',
-            style: TextStyle(
-              color: AppColors.electricIris,
-              fontSize: 11,
-              fontWeight: FontWeight.w900,
-              letterSpacing: 0.8,
-            ),
-          ),
-          const SizedBox(height: 8),
-          TextField(
-            controller: controller,
-            autofocus: true,
-            style: const TextStyle(color: Colors.white, fontSize: 14),
-            decoration: InputDecoration(
-              hintText: 'Enter name (e.g. Alex, Sam)',
-              hintStyle: TextStyle(color: Colors.white.withValues(alpha: 0.4)),
-              errorText: errorText,
-              isDense: true,
-              contentPadding:
-                  const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-              filled: true,
-              fillColor: AppColors.surface,
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(10),
-                borderSide: const BorderSide(color: AppColors.border),
-              ),
-              enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(10),
-                borderSide: const BorderSide(color: AppColors.border),
-              ),
-              focusedBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(10),
-                borderSide: const BorderSide(color: AppColors.electricIris),
-              ),
-            ),
-            onSubmitted: (_) => onSubmit(),
-          ),
-          const SizedBox(height: 10),
-          Wrap(
-            alignment: WrapAlignment.end,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: 8,
-            runSpacing: 6,
-            children: [
-              TextButton(
-                onPressed: onCancel,
-                child: const Text('Cancel',
-                    style: TextStyle(color: Colors.white60)),
-              ),
-              ElevatedButton.icon(
-                icon: const Icon(Icons.check_rounded, size: 16),
-                label: const Text('Create & View As'),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.electricIris,
-                  foregroundColor: Colors.white,
-                  shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10)),
-                ),
-                onPressed: onSubmit,
-              ),
-            ],
-          ),
-        ],
+      const SizedBox(height: 16),
+      FilledButton.icon(
+        onPressed: onSubmit,
+        icon: const Icon(Icons.check_rounded),
+        label: const Text('Add & switch'),
       ),
-    );
-  }
+      TextButton(onPressed: onCancel, child: const Text('Cancel')),
+    ],
+  );
 }

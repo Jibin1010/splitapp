@@ -27,7 +27,7 @@ class VisionResultsPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(6),
       decoration: BoxDecoration(
         color: AppColors.surfaceElevated,
         borderRadius: BorderRadius.circular(10),
@@ -40,7 +40,11 @@ class VisionResultsPanel extends StatelessWidget {
             spacing: 8,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              const Icon(Icons.receipt_rounded, size: 16, color: AppColors.primaryLight),
+              const Icon(
+                Icons.receipt_rounded,
+                size: 16,
+                color: AppColors.primaryLight,
+              ),
               Text(
                 result.vendor ?? 'Extracted Receipt Details',
                 style: const TextStyle(
@@ -50,9 +54,16 @@ class VisionResultsPanel extends StatelessWidget {
                 ),
               ),
               if (result.date != null)
-                AppBadge(variant: BadgeVariant.outline, label: '📅 ${result.date}'),
-              if (result.invoiceNumber != null && result.invoiceNumber!.isNotEmpty)
-                AppBadge(variant: BadgeVariant.outline, label: '#${result.invoiceNumber}'),
+                AppBadge(
+                  variant: BadgeVariant.outline,
+                  label: '📅 ${result.date}',
+                ),
+              if (result.invoiceNumber != null &&
+                  result.invoiceNumber!.isNotEmpty)
+                AppBadge(
+                  variant: BadgeVariant.outline,
+                  label: '#${result.invoiceNumber}',
+                ),
               if (result.durationMs != null)
                 AppBadge(
                   variant: BadgeVariant.secondary,
@@ -70,7 +81,9 @@ class VisionResultsPanel extends StatelessWidget {
               decoration: BoxDecoration(
                 color: AppColors.warningSubtle,
                 borderRadius: BorderRadius.circular(6),
-                border: Border.all(color: AppColors.warning.withValues(alpha: 0.3)),
+                border: Border.all(
+                  color: AppColors.warning.withValues(alpha: 0.3),
+                ),
               ),
               child: Text(
                 'Primary model timed out; completed via fallback ${result.model}.',
@@ -85,7 +98,11 @@ class VisionResultsPanel extends StatelessWidget {
               scrollDirection: Axis.horizontal,
               child: Row(
                 children: [
-                  _buildTabButton(0, 'Products & Split Setup', Icons.receipt_long_rounded),
+                  _buildTabButton(
+                    0,
+                    'Products & Split Setup',
+                    Icons.receipt_long_rounded,
+                  ),
                   const SizedBox(width: 6),
                   _buildTabButton(1, 'Exact Raw OCR', Icons.code_rounded),
                   const SizedBox(width: 6),
@@ -103,18 +120,18 @@ class VisionResultsPanel extends StatelessWidget {
                 onImportDone: onImportDone,
               ),
 
-            if (activeTab == 1)
-              VisionRawTextTab(rawText: result.rawText),
+            if (activeTab == 1) VisionRawTextTab(rawText: result.rawText),
 
-            if (activeTab == 2)
-              VisionNotesTab(description: result.description),
+            if (activeTab == 2) VisionNotesTab(description: result.description),
           ] else ...[
             Container(
               padding: const EdgeInsets.all(10),
               decoration: BoxDecoration(
                 color: AppColors.dangerSubtle,
                 borderRadius: BorderRadius.circular(6),
-                border: Border.all(color: AppColors.danger.withValues(alpha: 0.3)),
+                border: Border.all(
+                  color: AppColors.danger.withValues(alpha: 0.3),
+                ),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -130,7 +147,10 @@ class VisionResultsPanel extends StatelessWidget {
                   const SizedBox(height: 2),
                   Text(
                     result.errorMessage ?? 'Unknown error occurred.',
-                    style: const TextStyle(fontSize: 11, color: AppColors.danger),
+                    style: const TextStyle(
+                      fontSize: 11,
+                      color: AppColors.danger,
+                    ),
                   ),
                 ],
               ),
@@ -155,7 +175,11 @@ class VisionResultsPanel extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, size: 12, color: isSelected ? Colors.white : AppColors.textMuted),
+            Icon(
+              icon,
+              size: 12,
+              color: isSelected ? Colors.white : AppColors.textMuted,
+            ),
             const SizedBox(width: 4),
             Text(
               label,

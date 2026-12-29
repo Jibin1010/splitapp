@@ -48,6 +48,7 @@ describe('WhatsApp Phone Verification Architecture Test Suite', () => {
     const challengeRes = await service.createChallenge({
       rawPhone,
       clientIp: '127.0.0.1',
+      userId: 'user-google-1',
     })
 
     expect(challengeRes.success).toBe(true)
@@ -83,6 +84,7 @@ describe('WhatsApp Phone Verification Architecture Test Suite', () => {
     const challengeRes = await service.createChallenge({
       rawPhone: '+91 98765 43210',
       clientIp: '127.0.0.1',
+      userId: 'user-google-1',
     })
 
     const url = new URL(challengeRes.whatsappUrl!)
@@ -111,6 +113,7 @@ describe('WhatsApp Phone Verification Architecture Test Suite', () => {
     const challengeRes = await service.createChallenge({
       rawPhone: '+91 98765 43210',
       clientIp: '127.0.0.1',
+      userId: 'user-google-1',
     })
 
     const fakeToken = crypto.randomBytes(32).toString('hex')
@@ -137,6 +140,7 @@ describe('WhatsApp Phone Verification Architecture Test Suite', () => {
     const challengeRes = await service.createChallenge({
       rawPhone: '+91 98765 43210',
       clientIp: '127.0.0.1',
+      userId: 'user-google-1',
     })
 
     const url = new URL(challengeRes.whatsappUrl!)
@@ -167,6 +171,7 @@ describe('WhatsApp Phone Verification Architecture Test Suite', () => {
     const challengeRes = await service.createChallenge({
       rawPhone: '+91 98765 43210',
       clientIp: '127.0.0.1',
+      userId: 'user-google-1',
     })
 
     const url = new URL(challengeRes.whatsappUrl!)
@@ -199,6 +204,7 @@ describe('WhatsApp Phone Verification Architecture Test Suite', () => {
     const challengeRes = await service.createChallenge({
       rawPhone: '+91 98765 43210',
       clientIp: '127.0.0.1',
+      userId: 'user-google-1',
     })
 
     const url = new URL(challengeRes.whatsappUrl!)
@@ -319,6 +325,22 @@ describe('WhatsApp Phone Verification Architecture Test Suite', () => {
     expect(arePhonesEqual('09876543210', '+91 98765 43210')).toBe(true)
     expect(arePhonesEqual('+1 415 555 2671', '+1 415-555-2671')).toBe(true)
     expect(arePhonesEqual('+91 98765 43210', '+91 98765 43211')).toBe(false)
+    expect(arePhonesEqual('+65 9123 4567', '6591234567')).toBe(true)
+
+    // Regression: 10-digit Indian numbers starting with other country code digits (e.g. 92, 91, 90, 70, 65, 81, 86)
+    // must NOT be hijacked as foreign country codes (+92 Pakistan, +7 Russia, +65 Singapore, etc.)
+    expect(normalizePhoneNumber('92000 00001', '91').e164).toBe('+919200000001')
+    expect(normalizePhoneNumber('9200000001', '91', { strictDefaultCountry: true }).e164).toBe('+919200000001')
+    expect(normalizePhoneNumber('09200000001', '91', { strictDefaultCountry: true }).e164).toBe('+919200000001')
+    expect(normalizePhoneNumber('+91 92000 00001', '91', { strictDefaultCountry: true }).e164).toBe('+919200000001')
+    expect(normalizePhoneNumber('91 92000 00001', '91', { strictDefaultCountry: true }).e164).toBe('+919200000001')
+    expect(normalizePhoneNumber('9123456789', '91').e164).toBe('+919123456789')
+    expect(normalizePhoneNumber('9012345678', '91').e164).toBe('+919012345678')
+    expect(normalizePhoneNumber('7012345678', '91').e164).toBe('+917012345678')
+    expect(normalizePhoneNumber('6512345678', '91').e164).toBe('+916512345678')
+    expect(normalizePhoneNumber('8112345678', '91').e164).toBe('+918112345678')
+    expect(normalizePhoneNumber('923001234567', '91').e164).toBe('+923001234567')
+    expect(normalizePhoneNumber('+44 7911 123456', '91', { strictDefaultCountry: true }).e164).toBe('+447911123456')
   })
 
   // =========================================================================
@@ -328,6 +350,7 @@ describe('WhatsApp Phone Verification Architecture Test Suite', () => {
     const challengeRes = await service.createChallenge({
       rawPhone: '+91 98765 43210',
       clientIp: '127.0.0.1',
+      userId: 'user-google-1',
     })
 
     const cancelSuccess = await service.cancelChallenge(challengeRes.challengeId!)

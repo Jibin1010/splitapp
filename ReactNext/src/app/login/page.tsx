@@ -1,7 +1,12 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
-import { Check, ShieldCheck, Sparkles, Split } from 'lucide-react'
+import { Check, Layers, ShieldCheck, Sparkles } from 'lucide-react'
 import { BrandLogo } from '@/components/landing/landing-navbar'
+import {
+  AuthCardShell,
+  AuthHeroSpotlight,
+  AuthPageMotionProvider,
+} from '@/components/auth/auth-card-shell'
 import { AuthForm } from '@/components/auth/auth-form'
 
 export const metadata: Metadata = {
@@ -11,11 +16,11 @@ export const metadata: Metadata = {
 
 export default function LoginPage() {
   return (
-    <div className="relative min-h-screen bg-gradient-to-b from-[#F2F7FF] via-[#FAFCFF] to-white text-slate-900 flex flex-col justify-between overflow-x-hidden">
+    <div className="relative min-h-screen bg-gradient-to-b from-[#F2F7FF] via-[#FAFCFF] to-white text-slate-900 flex flex-col overflow-x-clip">
       {/* Background Ambient Glows */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute -top-40 left-1/2 -translate-x-1/2 w-[800px] h-[400px] bg-gradient-to-br from-blue-200/40 via-indigo-100/30 to-transparent blur-3xl rounded-full"
+        className="pointer-events-none absolute -top-40 left-1/2 -translate-x-1/2 w-[800px] h-[400px] bg-gradient-to-br from-blue-200/45 via-sky-100/35 to-transparent blur-3xl rounded-full"
       />
       <div
         aria-hidden="true"
@@ -23,7 +28,7 @@ export default function LoginPage() {
       />
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute bottom-10 -right-32 w-[500px] h-[500px] bg-indigo-200/30 blur-3xl rounded-full"
+        className="pointer-events-none absolute bottom-10 -right-32 w-[500px] h-[500px] bg-blue-200/30 blur-3xl rounded-full"
       />
 
       {/* Header bar */}
@@ -38,66 +43,74 @@ export default function LoginPage() {
       </header>
 
       {/* Main Content Area */}
-      <main className="relative z-10 mx-auto w-full max-w-5xl px-4 py-8 sm:py-12 my-auto">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
-          {/* Left Hero Column */}
-          <div className="lg:col-span-6 space-y-6">
-            <div className="inline-flex items-center gap-1.5 rounded-full bg-[#E0EDFF] border border-blue-200/60 px-3 py-1 text-[11px] font-extrabold tracking-wider text-[#2563EB] uppercase">
-              <Sparkles className="size-3" />
-              <span>LOGIN BASED WORKSPACE</span>
-            </div>
-
-            <h1 className="text-3xl sm:text-4xl lg:text-[44px] font-black tracking-tight text-slate-950 leading-[1.12]">
-              Welcome back to <br />
-              <span className="text-[#2563EB]">SplitLedger</span>
-            </h1>
-
-            <p className="text-sm text-slate-600 leading-relaxed font-normal max-w-md">
-              Sign in to manage shared dinner tabs, trip expenses, and settle balances with exact integer-paise precision.
-            </p>
-
-            <div className="space-y-3 pt-2">
-              <div className="flex items-center gap-2.5 text-xs font-semibold text-slate-800">
-                <span className="flex size-5 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">
-                  <Check className="size-3" />
-                </span>
-                <span>Exact item-level sharing & zero awkward math</span>
+      <AuthPageMotionProvider>
+        <main className="relative z-10 flex-1 mx-auto w-full max-w-7xl px-4 pt-8 pb-16 sm:pt-12 lg:pt-14">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
+            {/* Left Hero Column (moves cleanly via sticky + disappear/reappear animation on Email unfold) */}
+            <AuthHeroSpotlight>
+              <div className="inline-flex items-center gap-1.5 rounded-full bg-[#E0EDFF] border border-blue-200/60 px-3 py-1 text-[11px] font-extrabold tracking-wider text-[#2563EB] uppercase">
+                <Sparkles className="size-3" />
+                <span>LOGIN BASED WORKSPACE</span>
               </div>
-              <div className="flex items-center gap-2.5 text-xs font-semibold text-slate-800">
-                <span className="flex size-5 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">
-                  <Check className="size-3" />
-                </span>
-                <span>Optimized minimum settlement transfers</span>
-              </div>
-              <div className="flex items-center gap-2.5 text-xs font-semibold text-slate-800">
-                <span className="flex size-5 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">
-                  <Check className="size-3" />
-                </span>
-                <span>Clean WhatsApp & clipboard summary exports</span>
-              </div>
-            </div>
 
-            <div className="flex items-center gap-2 pt-3 text-[11px] text-slate-500">
-              <ShieldCheck className="size-4 text-emerald-600 shrink-0" />
-              <span>Private, client-encrypted session with zero tracking.</span>
+              <h1 className="text-3xl sm:text-4xl lg:text-[44px] font-black tracking-tight text-slate-950 leading-[1.12]">
+                Welcome back to <br />
+                <span className="text-[#2563EB]">SplitLedger</span>
+              </h1>
+
+              <p className="text-sm text-slate-600 leading-relaxed font-normal max-w-md">
+                Sign in to manage shared dinner tabs, trip expenses, and settle balances with exact integer-paise precision.
+              </p>
+
+              <div className="space-y-3 pt-2">
+                <div className="flex items-center gap-2.5 text-xs font-semibold text-slate-800">
+                  <span className="flex size-5 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">
+                    <Check className="size-3" />
+                  </span>
+                  <span>Exact item-level sharing & zero awkward math</span>
+                </div>
+                <div className="flex items-center gap-2.5 text-xs font-semibold text-slate-800">
+                  <span className="flex size-5 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">
+                    <Check className="size-3" />
+                  </span>
+                  <span>Optimized minimum settlement transfers</span>
+                </div>
+                <div className="flex items-center gap-2.5 text-xs font-semibold text-slate-800">
+                  <span className="flex size-5 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">
+                    <Check className="size-3" />
+                  </span>
+                  <span>Clean WhatsApp & clipboard summary exports</span>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2 pt-3 text-[11px] text-slate-500">
+                <ShieldCheck className="size-4 text-emerald-600 shrink-0" />
+                <span>Private, client-encrypted session with zero tracking.</span>
+              </div>
+            </AuthHeroSpotlight>
+
+            {/* Right Column: Auth Card. Columns 6-7 are a reserved character rail. */}
+            <div className="lg:col-span-5 lg:col-start-8">
+              <AuthCardShell
+                wavePrefix="login"
+                header={
+                  <div className="mb-5">
+                    <div className="mb-3.5 inline-flex size-10 items-center justify-center rounded-xl bg-gradient-to-br from-[#60A5FA] via-[#3B82F6] to-[#2563EB] text-white shadow-md shadow-blue-500/25">
+                      <Layers className="size-5" />
+                    </div>
+                    <h2 className="text-2xl font-black tracking-tight text-slate-950">Access Account</h2>
+                    <p className="text-xs text-slate-500 mt-1">
+                      Sign in with Google, verified Telegram, or Email to continue.
+                    </p>
+                  </div>
+                }
+              >
+                <AuthForm initialMode="login" />
+              </AuthCardShell>
             </div>
           </div>
-
-          {/* Right Column: Auth Card */}
-          <div className="lg:col-span-6">
-            <div className="relative rounded-3xl border border-slate-200/80 bg-white p-6 sm:p-8 shadow-xl shadow-slate-200/50 backdrop-blur-xl">
-              <div className="mb-6">
-                <h2 className="text-xl font-black text-slate-950">Access Account</h2>
-                <p className="text-xs text-slate-500 mt-1">
-                  Enter your credentials below to access your account.
-                </p>
-              </div>
-
-              <AuthForm initialMode="login" />
-            </div>
-          </div>
-        </div>
-      </main>
+        </main>
+      </AuthPageMotionProvider>
 
       {/* Footer */}
       <footer className="relative z-10 w-full py-6 text-center text-xs text-slate-400">
