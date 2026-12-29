@@ -11,13 +11,18 @@ import { PRESET_PROMPTS, SAMPLE_RECEIPT_SVG } from './vision-types'
 import { compressImageForVision } from './image-compressor'
 import { SAMPLE_PEOPLE, SAMPLE_ITEMS, SAMPLE_VISION_RESULT } from './vision-sample-data'
 
+// Always route receipt OCR to Cloudflare edge Worker (never Vercel) unless overridden.
+const CLOUDFLARE_VISION_URL = (
+  process.env.NEXT_PUBLIC_VISION_URL || 'https://splitledger-vision-proxy.wa-automate-worker.workers.dev'
+).replace(/\/+$/, '')
+
 export function useImageVision(open: boolean, onOpenChange: (open: boolean) => void) {
   const { state, dispatch, calculate } = useBillStore()
 
   const [imageSrc, setImageSrc] = React.useState<string | null>(null)
+  const imageBlobRef = React.useRef<{ blob: Blob; mimeType: string } | null>(null)
   const [imageName, setImageName] = React.useState<string>('')
   const [imageMeta, setImageMeta] = React.useState<string>('')
-  const [selectedModel, setSelectedModel] = React.useState<string>('google/diffusiongemma-26b-a4b-it')
   const [selectedPromptId, setSelectedPromptId] = React.useState<string>('detailed')
   const [customPrompt, setCustomPrompt] = React.useState<string>('')
   const [loading, setLoading] = React.useState(false)
@@ -109,6 +114,8 @@ export function useImageVision(open: boolean, onOpenChange: (open: boolean) => v
 
   React.useEffect(() => {
     if (open) {
+      // Pre-warm TCP+TLS+HTTP/2 socket to Cloudflare edge before user picks a photo
+      fetch(`${CLOUDFLARE_VISION_URL}/health`, { method: 'GET' }).catch(() => {})
       setClearExistingBeforeImport(true)
       if (state.bill.people.length > 0) {
         setDialogPeople(
@@ -211,48 +218,54 @@ export function useImageVision(open: boolean, onOpenChange: (open: boolean) => v
 
     try {
       const compressed = await compressImageForVision(file)
+      imageBlobRef.current = { blob: compressed.blob, mimeType: compressed.mimeType }
       setImageSrc(compressed.dataUrl)
       const sizeKb = Math.round(compressed.sizeBytes / 1024)
       setImageMeta(`${compressed.width} × ${compressed.height} · ${sizeKb > 1024 ? `${(sizeKb / 1024).toFixed(1)}MB` : `${sizeKb}KB`}`)
-      void handleAnalyze(undefined, compressed.dataUrl)
+      void handleAnalyze(compressed.dataUrl, compressed.blob, compressed.mimeType)
     } catch {
+      imageBlobRef.current = null
       const reader = new FileReader()
       reader.onload = (e) => {
         const src = e.target?.result as string
         setImageSrc(src)
         setImageMeta('Ready for OCR')
-        void handleAnalyze(undefined, src)
+        void handleAnalyze(src)
       }
       reader.readAsDataURL(file)
     }
   }
 
-  const handleAnalyze = async (overrideModel?: string, overrideImageSrc?: string) => {
+  const handleAnalyze = async (
+    overrideImageSrc?: string,
+    overrideBlob?: Blob,
+    overrideMime?: string
+  ) => {
     const srcToUse = overrideImageSrc || imageSrc
-    if (!srcToUse) return
-    const modelToUse = overrideModel || selectedModel
-    if (overrideModel) setSelectedModel(overrideModel)
+    const blobToUse = overrideBlob || imageBlobRef.current?.blob || null
+    const mimeToUse = overrideMime || imageBlobRef.current?.mimeType || 'image/jpeg'
+    if (!srcToUse && !blobToUse) return
 
     setLoading(true)
     setResult(null)
     setItemsList([])
     setImported(false)
 
-    const activePrompt =
-      customPrompt.trim().length > 0
-        ? customPrompt
-        : PRESET_PROMPTS.find((p) => p.id === selectedPromptId)?.prompt || PRESET_PROMPTS[0].prompt
-
     try {
-      const res = await fetch('/api/vision', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          image: srcToUse,
-          prompt: activePrompt,
-          model: modelToUse,
-        }),
-      })
+      // Raw binary upload skips +33% base64 overhead and hits Cloudflare edge directly (never Vercel)
+      const isSvg = srcToUse?.startsWith('data:image/svg+xml') || mimeToUse.includes('svg')
+      const res =
+        blobToUse && !isSvg
+          ? await fetch(`${CLOUDFLARE_VISION_URL}/api/vision`, {
+              method: 'POST',
+              headers: { 'Content-Type': mimeToUse },
+              body: blobToUse,
+            })
+          : await fetch(`${CLOUDFLARE_VISION_URL}/api/vision`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ image: srcToUse }),
+            })
 
       const data: VisionApiResponse = await res.json()
       setResult(data)
@@ -261,7 +274,7 @@ export function useImageVision(open: boolean, onOpenChange: (open: boolean) => v
         ok: false,
         error: {
           code: 'NETWORK_ERROR',
-          message: err instanceof Error ? err.message : 'Failed to reach vision server',
+          message: err instanceof Error ? err.message : 'Failed to reach receipt scanner',
         },
       })
     } finally {
@@ -290,6 +303,7 @@ export function useImageVision(open: boolean, onOpenChange: (open: boolean) => v
   }
 
   const resetAll = () => {
+    imageBlobRef.current = null
     setImageSrc(null)
     setImageName('')
     setImageMeta('')
@@ -311,8 +325,6 @@ export function useImageVision(open: boolean, onOpenChange: (open: boolean) => v
     imageName,
     setImageName,
     imageMeta,
-    selectedModel,
-    setSelectedModel,
     selectedPromptId,
     setSelectedPromptId,
     customPrompt,
