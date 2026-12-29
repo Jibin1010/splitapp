@@ -23,6 +23,7 @@ export function useImageVision(open: boolean, onOpenChange: (open: boolean) => v
   const imageBlobRef = React.useRef<{ blob: Blob; mimeType: string } | null>(null)
   const [imageName, setImageName] = React.useState<string>('')
   const [imageMeta, setImageMeta] = React.useState<string>('')
+  const [selectedModel, setSelectedModel] = React.useState<string>('gemini-3.5-flash-lite')
   const [selectedPromptId, setSelectedPromptId] = React.useState<string>('detailed')
   const [customPrompt, setCustomPrompt] = React.useState<string>('')
   const [loading, setLoading] = React.useState(false)
@@ -325,6 +326,8 @@ export function useImageVision(open: boolean, onOpenChange: (open: boolean) => v
     imageName,
     setImageName,
     imageMeta,
+    selectedModel,
+    setSelectedModel,
     selectedPromptId,
     setSelectedPromptId,
     customPrompt,
