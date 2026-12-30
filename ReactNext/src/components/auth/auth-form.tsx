@@ -2114,21 +2114,42 @@ export function AuthForm({ initialMode = 'login', onSuccess, isModal = false }: 
       {/* STAGE 3: RETURNING TELEGRAM LOGIN (accessible anytime from Sign In for verified users; backend enforces TELEGRAM_NOT_LINKED) */}
       {mode === 'whatsapp' && (
         <div className="space-y-3">
-          <div className="rounded-xl border border-sky-200 bg-sky-50/70 px-3 py-2.5 text-[11px] text-sky-950 leading-relaxed">
-            <strong>Returning WhatsApp Login:</strong> Sign in directly with your linked WhatsApp number. If this WhatsApp isn&apos;t linked yet,{' '}
-            <button
-              type="button"
-              onClick={() => switchMode('register')}
-              className="font-bold text-blue-700 underline hover:text-blue-900 cursor-pointer"
+          {!currentUser?.hasGoogle ? (
+            <div
+              role="alert"
+              className="rounded-2xl border border-amber-300 bg-amber-50/95 p-4 text-xs text-amber-950 space-y-3"
             >
-              sign up with Google or Gmail
-            </button>{' '}
-            first.
-          </div>
-          <WhatsAppVerify
-            redirectOnSuccess={false}
-            onRequireGoogleFirst={() => switchMode('register')}
-            onSuccess={(_phone, details) => {
+              <div className="flex items-start gap-2.5">
+                <ShieldCheck className="size-4 shrink-0 text-amber-600 mt-0.5" />
+                <div className="space-y-1">
+                  <h4 className="text-xs font-extrabold text-amber-950">
+                    Connect with Google first
+                  </h4>
+                  <p className="text-[11px] leading-relaxed text-amber-900">
+                    WhatsApp sign-in is only enabled after your account is connected with Google.
+                    Please continue with Google first, then verify your WhatsApp number.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={googleLoading}
+                onClick={() => handleGoogleLogin(false)}
+                className="w-full flex items-center justify-center gap-2 rounded-xl bg-slate-950 py-2.5 px-3 text-xs font-bold text-white hover:bg-black transition-colors cursor-pointer disabled:opacity-60"
+              >
+                <span>{googleLoading ? 'Opening Google...' : 'Continue with Google'}</span>
+              </button>
+            </div>
+          ) : (
+            <>
+              <div className="rounded-xl border border-sky-200 bg-sky-50/70 px-3 py-2.5 text-[11px] text-sky-950 leading-relaxed">
+                <strong>WhatsApp Verification:</strong> Your Google account ({currentUser.email}) is
+                connected. Verify your WhatsApp number to complete login.
+              </div>
+              <WhatsAppVerify
+                redirectOnSuccess={false}
+                onRequireGoogleFirst={() => handleGoogleLogin(false)}
+                onSuccess={(_phone, details) => {
               clearSessionExpiredNotice()
               setSessionExpiredBanner(null)
               markTelegramLoginUnlocked()
@@ -2155,6 +2176,8 @@ export function AuthForm({ initialMode = 'login', onSuccess, isModal = false }: 
               }
             }}
           />
+          </>
+          )}
           <div className="pt-2 border-t border-slate-100 flex items-center justify-between gap-2 text-[11px]">
             <button
               type="button"

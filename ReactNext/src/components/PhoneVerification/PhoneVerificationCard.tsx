@@ -568,7 +568,9 @@ export function PhoneVerificationCard({
 
       {/* Error Alert */}
       {error && (
-        errorCode === 'TELEGRAM_NOT_LINKED' ? (
+        errorCode === 'TELEGRAM_NOT_LINKED' ||
+        errorCode === 'INVALID_SESSION' ||
+        errorCode === 'GOOGLE_REQUIRED' ? (
           <div
             role="alert"
             className="mb-4 rounded-2xl border border-amber-300 bg-amber-50/95 p-4 text-xs text-amber-950 space-y-2.5 animate-in fade-in"
@@ -577,16 +579,29 @@ export function PhoneVerificationCard({
               <ShieldAlert className="size-4 shrink-0 text-amber-600 mt-0.5" />
               <div className="space-y-1.5">
                 <h4 className="text-xs font-extrabold text-amber-950">
-                  {errorTitle || 'Sign up with Google or Gmail first'}
+                  {errorTitle ||
+                    (effectiveChannel === 'whatsapp'
+                      ? 'Connect with Google first'
+                      : 'Sign up with Google or Gmail first')}
                 </h4>
                 <p className="text-[11px] leading-relaxed text-amber-900">
                   {error ||
-                    "This Telegram account isn't linked to any SplitLedger profile yet. First sign up (or sign in) with Google or Gmail, verify Telegram inside your account, and then sign in anytime with Telegram."}
+                    (effectiveChannel === 'whatsapp'
+                      ? 'Please sign in with Google first before using WhatsApp verification or login.'
+                      : "This Telegram account isn't linked to any SplitLedger profile yet. First sign up (or sign in) with Google or Gmail, verify Telegram inside your account, and then sign in anytime with Telegram.")}
                 </p>
                 <ol className="list-decimal list-inside space-y-0.5 text-[11px] font-medium text-amber-900/90 pt-0.5">
-                  <li>Sign up or sign in with Google or Gmail</li>
-                  <li>Verify Telegram once inside SplitLedger</li>
-                  <li>Unlock 1-Tap Telegram login for every future visit</li>
+                  <li>Sign in with Google first</li>
+                  <li>
+                    {effectiveChannel === 'whatsapp'
+                      ? 'Verify your WhatsApp number once inside SplitLedger'
+                      : 'Verify Telegram once inside SplitLedger'}
+                  </li>
+                  <li>
+                    {effectiveChannel === 'whatsapp'
+                      ? 'Use WhatsApp login on future visits'
+                      : 'Unlock 1-Tap Telegram login for every future visit'}
+                  </li>
                 </ol>
               </div>
             </div>
@@ -596,7 +611,7 @@ export function PhoneVerificationCard({
                 onClick={onRequireGoogleFirst}
                 className="w-full flex items-center justify-center gap-1.5 rounded-xl bg-slate-950 py-2.5 px-3 text-xs font-bold text-white hover:bg-black transition-colors cursor-pointer"
               >
-                <span>Sign up with Google or Gmail First</span>
+                <span>Continue with Google First</span>
               </button>
             )}
           </div>
