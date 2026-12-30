@@ -48,14 +48,16 @@ class _PhoneScreenState extends State<PhoneScreen> {
       if (current == null) {
         final ccMatch = RegExp(r'^\+(\d{1,3})').firstMatch(number);
         final countryCode = ccMatch?.group(1) ?? '91';
+        final isLoginMode = widget.account && !cloud.signedIn;
         final result = await cloud.request(
           whatsapp ? 'wa/otp/start' : 'phone-verification/challenges',
           worker: whatsapp,
-          anonymous: !widget.account,
+          anonymous: !widget.account || isLoginMode,
           body: {
             'phone': number,
             'countryCode': countryCode,
             'channel': whatsapp ? 'whatsapp' : 'telegram',
+            if (whatsapp) 'mode': isLoginMode ? 'login' : 'link',
             if (cloud.user?['displayName'] != null)
               'displayName': cloud.user!['displayName'],
           },

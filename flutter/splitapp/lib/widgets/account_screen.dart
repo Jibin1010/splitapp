@@ -110,11 +110,6 @@ class _AccountScreenState extends State<AccountScreen> {
         ),
   );
   Future<void> phone() async {
-    if (cloud.user?['hasGoogle'] != true) {
-      throw CloudError(
-        'Connect with Google first before using WhatsApp sign-in.',
-      );
-    }
     await Navigator.push<String>(
       context,
       MaterialPageRoute(

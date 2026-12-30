@@ -72,6 +72,7 @@ export interface PhoneVerificationCardProps {
   showNameInput?: boolean
   initialChannel?: VerificationChannel
   redirectOnSuccess?: boolean
+  mode?: 'login' | 'link'
 }
 
 type VerificationStep = 'input' | 'waiting' | 'verified' | 'expired'
@@ -84,6 +85,7 @@ export function PhoneVerificationCard({
   showNameInput = true,
   initialChannel = 'whatsapp',
   redirectOnSuccess = true,
+  mode = 'link',
 }: PhoneVerificationCardProps) {
   const router = useRouter()
 
@@ -363,9 +365,13 @@ export function PhoneVerificationCard({
       const headers: Record<string, string> = { 'Content-Type': 'application/json' }
       let endpoint = '/api/phone-verification/challenges'
       if (useCloudflare) {
-        const sessionToken = await resolveCloudSessionToken()
-        if (sessionToken) {
-          headers['Authorization'] = `Bearer ${sessionToken}`
+        // In login mode, the worker immediately checks whether this phone number is linked
+        // to a Google account BEFORE creating any challenge or sending any OTP.
+        if (mode !== 'login') {
+          const sessionToken = await resolveCloudSessionToken()
+          if (sessionToken) {
+            headers['Authorization'] = `Bearer ${sessionToken}`
+          }
         }
         endpoint = `${WA_WORKER_BASE}/api/wa/otp/start`
       }
@@ -377,6 +383,7 @@ export function PhoneVerificationCard({
           phone: phoneNumber,
           countryCode,
           channel: effectiveChannel,
+          mode,
           displayName: userName.trim() || undefined,
         }),
       })
@@ -693,8 +700,12 @@ export function PhoneVerificationCard({
             <WhatsAppVerifyButton
               loading={loading}
               disabled={!phoneNumber.trim()}
-              label="Verify with WhatsApp"
-              subtext="Sends a 6-digit code to your WhatsApp"
+              label={mode === 'login' ? 'Send WhatsApp OTP' : 'Verify with WhatsApp'}
+              subtext={
+                mode === 'login'
+                  ? 'Checks Google link first, then sends a 6-digit code'
+                  : 'Sends a 6-digit code to your WhatsApp'
+              }
             />
           )}
         </form>
