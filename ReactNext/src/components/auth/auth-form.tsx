@@ -48,6 +48,12 @@ import {
 } from '@/lib/auth-validation'
 import { formatPhoneDisplay } from '@/lib/phone-verification/phone'
 import { saveActivePersonId } from '@/lib/storage'
+import {
+  consumeGoogleOAuthHash,
+  isOpenFnError,
+  isPopupWindowAvailable,
+  startGoogleOAuthRedirect,
+} from '@/lib/google-oauth'
 import { PhoneVerificationCard } from '@/components/PhoneVerification'
 import { WhatsAppVerify } from './whatsapp-verify'
 import { useAuthCardRibbon, useAuthPageMotion } from './auth-card-shell'
@@ -670,6 +676,90 @@ export function AuthForm({ initialMode = 'login', onSuccess, isModal = false }: 
     }
   }
 
+  const completeGoogleAccessToken = React.useCallback(
+    async (accessToken: string, linkMode = false) => {
+      try {
+        const res = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
+          headers: { Authorization: `Bearer ${accessToken}` },
+        })
+
+        if (!res.ok) {
+          throw new Error('Failed to retrieve Google profile data.')
+        }
+
+        const profile = await res.json()
+
+        const cloudSync = await syncGoogleUserToCloud({
+          accessToken,
+          profile,
+          linkMode,
+        })
+
+        if (!cloudSync.success || !cloudSync.user) {
+          if (cloudSync.code === 'DUPLICATE_GOOGLE_ACCOUNT') {
+            setPendingOAuthPayload({
+              accessToken,
+              profile,
+              linkMode,
+            })
+            setPendingMergeEmail(cloudSync.duplicateEmail || profile?.email || null)
+            setGoogleLoading(false)
+            return
+          }
+          throw new Error(cloudSync.error || 'Could not sign in with Google on the server.')
+        }
+
+        setPendingMergeEmail(null)
+        setPendingOAuthPayload(null)
+        clearSessionExpiredNotice()
+        setSessionExpiredBanner(null)
+        const realUser = cloudSync.user
+        saveStoredUser(realUser)
+        saveActivePersonId(realUser.id)
+        setCurrentUser(realUser)
+        setGoogleLoading(false)
+
+        if (!realUser.phone) {
+          setSuccessMsg(null)
+          setError(null)
+          setErrorCode(null)
+          setRequiredStep('verify-telegram')
+          return
+        }
+
+        markTelegramLoginUnlocked()
+        setTelegramUnlocked(true)
+        setRequiredStep(null)
+        setSuccessMsg(`Welcome, ${realUser.name}! Signed in with Google & WhatsApp.`)
+        setTimeout(() => {
+          onSuccess?.()
+          router.push('/split')
+        }, 600)
+      } catch (err: any) {
+        setGoogleLoading(false)
+        setError(err.message || 'Could not fetch Google profile.')
+      }
+    },
+    [onSuccess, router]
+  )
+
+  React.useEffect(() => {
+    const oauthHash = consumeGoogleOAuthHash()
+    if (!oauthHash) return
+    if (oauthHash.error) {
+      setError(
+        oauthHash.error === 'access_denied'
+          ? 'Google sign-in was cancelled.'
+          : oauthHash.errorDescription || `Google error: ${oauthHash.error}`
+      )
+      return
+    }
+    if (oauthHash.accessToken) {
+      setGoogleLoading(true)
+      void completeGoogleAccessToken(oauthHash.accessToken, oauthHash.linkMode)
+    }
+  }, [completeGoogleAccessToken])
+
   const handleGoogleLogin = (linkMode = false) => {
     setError(null)
     setErrorCode(null)
@@ -679,10 +769,24 @@ export function AuthForm({ initialMode = 'login', onSuccess, isModal = false }: 
 
     if (typeof window === 'undefined') return
 
+    // If window.open was removed/overwritten (e.g. strict privacy browser, extension, or webview),
+    // skip GSI popup (which throws `d.open is not a function`) and use full-page OAuth redirect.
+    if (!isPopupWindowAvailable()) {
+      setGoogleLoading(true)
+      startGoogleOAuthRedirect(clientId, linkMode)
+      return
+    }
+
     const launchOAuth = () => {
       const google = (window as unknown as { google?: any }).google
       if (!google?.accounts?.oauth2) {
         setError('Connecting to Google services... Please click Google again.')
+        return
+      }
+
+      if (!isPopupWindowAvailable()) {
+        setGoogleLoading(true)
+        startGoogleOAuthRedirect(clientId, linkMode)
         return
       }
 
@@ -704,67 +808,7 @@ export function AuthForm({ initialMode = 'login', onSuccess, isModal = false }: 
             }
 
             if (tokenResponse.access_token) {
-              try {
-                const res = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
-                  headers: { Authorization: `Bearer ${tokenResponse.access_token}` },
-                })
-
-                if (!res.ok) {
-                  throw new Error('Failed to retrieve Google profile data.')
-                }
-
-                const profile = await res.json()
-
-                const cloudSync = await syncGoogleUserToCloud({
-                  accessToken: tokenResponse.access_token,
-                  profile,
-                  linkMode,
-                })
-
-                if (!cloudSync.success || !cloudSync.user) {
-                  if (cloudSync.code === 'DUPLICATE_GOOGLE_ACCOUNT') {
-                    setPendingOAuthPayload({
-                      accessToken: tokenResponse.access_token,
-                      profile,
-                      linkMode,
-                    })
-                    setPendingMergeEmail(cloudSync.duplicateEmail || profile?.email || null)
-                    setGoogleLoading(false)
-                    return
-                  }
-                  throw new Error(cloudSync.error || 'Could not sign in with Google on the server.')
-                }
-
-                setPendingMergeEmail(null)
-                setPendingOAuthPayload(null)
-                clearSessionExpiredNotice()
-                setSessionExpiredBanner(null)
-                const realUser = cloudSync.user
-                saveStoredUser(realUser)
-                saveActivePersonId(realUser.id)
-                setCurrentUser(realUser)
-                setGoogleLoading(false)
-
-                if (!realUser.phone) {
-                  setSuccessMsg(null)
-                  setError(null)
-                  setErrorCode(null)
-                  setRequiredStep('verify-telegram')
-                  return
-                }
-
-                markTelegramLoginUnlocked()
-                setTelegramUnlocked(true)
-                setRequiredStep(null)
-                setSuccessMsg(`Welcome, ${realUser.name}! Signed in with Google & WhatsApp.`)
-                setTimeout(() => {
-                  onSuccess?.()
-                  router.push('/split')
-                }, 600)
-              } catch (err: any) {
-                setGoogleLoading(false)
-                setError(err.message || 'Could not fetch Google profile.')
-              }
+              await completeGoogleAccessToken(tokenResponse.access_token, linkMode)
             } else {
               setGoogleLoading(false)
             }
@@ -773,6 +817,9 @@ export function AuthForm({ initialMode = 'login', onSuccess, isModal = false }: 
             setGoogleLoading(false)
             if (err?.type === 'popup_closed') {
               setError('Google login popup was closed.')
+            } else if (err?.type === 'popup_failed_to_open' || isOpenFnError(err)) {
+              setGoogleLoading(true)
+              startGoogleOAuthRedirect(clientId, linkMode)
             } else {
               setError(
                 err?.message?.includes('origin')
@@ -785,22 +832,31 @@ export function AuthForm({ initialMode = 'login', onSuccess, isModal = false }: 
 
         client.requestAccessToken({ prompt: 'select_account' })
       } catch (err: any) {
+        if (isOpenFnError(err)) {
+          startGoogleOAuthRedirect(clientId, linkMode)
+          return
+        }
         setGoogleLoading(false)
         setError(`Failed to open Google login: ${err?.message || err}`)
       }
     }
 
     if (!(window as any).google?.accounts?.oauth2) {
-      const existing = document.querySelector('script[src*="accounts.google.com/gsi/client"]')
+      const existing = document.querySelector<HTMLScriptElement>(
+        'script[src*="accounts.google.com/gsi/client"]'
+      )
       if (!existing) {
         const script = document.createElement('script')
         script.src = 'https://accounts.google.com/gsi/client'
         script.async = true
         script.onload = () => launchOAuth()
-        script.onerror = () => setError('Failed to load Google SDK. Check network or ad-blocker.')
+        script.onerror = () => startGoogleOAuthRedirect(clientId, linkMode)
         document.body.appendChild(script)
       } else {
-        launchOAuth()
+        existing.addEventListener('load', () => launchOAuth(), { once: true })
+        existing.addEventListener('error', () => startGoogleOAuthRedirect(clientId, linkMode), {
+          once: true,
+        })
       }
     } else {
       launchOAuth()
